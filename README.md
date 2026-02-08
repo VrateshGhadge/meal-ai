@@ -2,8 +2,13 @@
 
 A modern, full-stack meal planning application powered by AI. Generate custom recipes, manage your daily meal plans, and track nutrition goals with ease.
 
-![MealAI Demo](https://img.shields.io/badge/status-active-success.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+
+
+https://github.com/user-attachments/assets/fe73542f-80e9-4900-a2e0-bb2c232b99f9
+
+
+
+
 
 ## ✨ Features
 
