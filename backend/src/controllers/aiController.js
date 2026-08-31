@@ -1,11 +1,86 @@
-const { GoogleGenAI } = require("@google/genai");
 const Recipe = require("../models/recipe");
 const MealPlan = require("../models/mealPlan");
 require("dotenv").config();
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+// Configuration
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "minimax/minimax-m3:free";
+const CACHE_TTL = 3600000; // 1 hour
+const REQUEST_TIMEOUT = 30000; // 30 seconds
+
+// Rate limiting
+const rateLimit = {
+  requests: 0,
+  lastReset: Date.now(),
+  maxRequests: 20,
+  resetInterval: 60000 // 1 minute
+};
+
+// Model fallback list (verified working with generic API calls)
+const FALLBACK_MODELS = [
+  "minimax/minimax-m3:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "inclusionai/ling-3.0-flash-fin:free",
+  "google/gemma-4-26b-a4b-it:free"
+];
+
+// Cache for recipe responses
+const recipeCache = new Map();
+
+// Recipe validation schema
+const recipeSchema = {
+  validate: (data) => {
+    const required = ['title', 'ingredients', 'steps', 'mealType', 'nutrition'];
+    if (!required.every(field => data[field] !== undefined)) {
+      return { valid: false, error: "Missing required fields" };
+    }
+    
+    if (typeof data.title !== 'string' || data.title.length < 5) {
+      return { valid: false, error: "Title must be at least 5 characters" };
+    }
+    
+    if (!Array.isArray(data.ingredients) || data.ingredients.length < 2) {
+      return { valid: false, error: "At least 2 ingredients required" };
+    }
+    
+    if (!Array.isArray(data.steps) || data.steps.length < 2) {
+      return { valid: false, error: "At least 2 steps required" };
+    }
+    
+    if (!['breakfast', 'lunch', 'dinner'].includes(data.mealType)) {
+      return { valid: false, error: "Invalid meal type" };
+    }
+    
+    if (!data.nutrition || typeof data.nutrition !== 'object') {
+      return { valid: false, error: "Nutrition information required" };
+    }
+    
+    if (typeof data.nutrition.calories !== 'number' || 
+        data.nutrition.calories < 50 || 
+        data.nutrition.calories > 2000) {
+      return { valid: false, error: "Calories must be between 50 and 2000" };
+    }
+    
+    const proteinPattern = /^\d+g$/;
+    if (!proteinPattern.test(data.nutrition.protein)) {
+      return { valid: false, error: "Protein must be in format: 'Xg'" };
+    }
+    
+    return { valid: true };
+  }
+};
+
+// Health check function
+const checkOpenRouterHealth = async () => {
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/auth/key", {
+      headers: { "Authorization": `Bearer ${OPENROUTER_API_KEY}` }
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
 
 // Image mapping function
 const getRecipeImage = (title, mealType, ingredients = []) => {
@@ -168,7 +243,7 @@ const generateTitleFromIngredients = (ingredients, mealType) => {
   return `Healthy ${mealType.charAt(0).toUpperCase() + mealType.slice(1)} Recipe`;
 };
 
-const retry = async (fn, retries = 2, delay = 1000) => {
+const retry = async (fn, retries = 3, delay = 1000) => {
   try {
     return await fn();
   } catch (err) {
@@ -244,8 +319,170 @@ const parseRecipeFromMarkdown = (text, prompt) => {
   };
 };
 
+// Core OpenRouter API call with timeout
+const callOpenRouter = async (prompt, model, useCache = true) => {
+  // Validate API key
+  if (!OPENROUTER_API_KEY) {
+    throw new Error("OPENROUTER_API_KEY is not set in environment variables");
+  }
+
+  // Check cache
+  const cacheKey = `${model}:${prompt}`;
+  if (useCache && recipeCache.has(cacheKey)) {
+    const cached = recipeCache.get(cacheKey);
+    if (Date.now() - cached.timestamp < CACHE_TTL) {
+      console.log('Returning cached recipe for:', prompt.substring(0, 50) + '...');
+      return cached.data;
+    } else {
+      recipeCache.delete(cacheKey);
+    }
+  }
+
+  // Check rate limit
+  const now = Date.now();
+  if (now - rateLimit.lastReset > rateLimit.resetInterval) {
+    rateLimit.requests = 0;
+    rateLimit.lastReset = now;
+  }
+  
+  if (rateLimit.requests >= rateLimit.maxRequests) {
+    throw new Error("Rate limit exceeded. Please wait a moment and try again.");
+  }
+  rateLimit.requests++;
+
+  // Create abort controller for timeout
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+        "X-Title": "Recipe Generator"
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          {
+            role: "system",
+            content: `You are a professional chef creating recipes with accurate nutrition information.
+
+RESPOND WITH ONLY A JSON OBJECT - NO markdown, NO explanations, NO extra text.
+
+REQUIRED FORMAT:
+{
+  "title": "Full Recipe Name (NOT just one word!)",
+  "ingredients": ["1 cup flour", "2 eggs", "1 tsp salt"],
+  "steps": ["Preheat oven to 350F", "Mix ingredients together", "Bake for 20 minutes"],
+  "mealType": "breakfast",
+  "nutrition": {
+    "calories": 280,
+    "protein": "15g"
+  }
+}
+
+CRITICAL RULES:
+1. title MUST be a COMPLETE, DESCRIPTIVE recipe name (at least 5 characters)
+2. If user specifies calorie/protein targets, your recipe MUST meet those targets
+3. nutrition.calories must be a NUMBER between 50-2000
+4. nutrition.protein must be a STRING with "g" (e.g., "15g")
+5. Calculate nutrition based on ACTUAL ingredient amounts
+6. mealType must be: "breakfast", "lunch", or "dinner"
+
+RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
+          },
+          { role: "user", content: prompt },
+        ],
+        temperature: 0.7,
+        max_tokens: 1000,
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const errText = await response.text();
+      let errorMessage = `OpenRouter error ${response.status}: ${errText}`;
+      
+      // Map status codes to user-friendly messages
+      const statusMessages = {
+        429: "Rate limit reached. Please wait a moment and try again.",
+        401: "Invalid API key. Please check your configuration.",
+        403: "Access denied. Please check your API key permissions.",
+        503: "Service temporarily unavailable. Please try again later."
+      };
+      
+      if (statusMessages[response.status]) {
+        errorMessage = statusMessages[response.status];
+      }
+      
+      throw new Error(errorMessage);
+    }
+
+    const data = await response.json();
+    const text = data.choices?.[0]?.message?.content;
+    if (!text) throw new Error("No content returned from OpenRouter");
+
+    // Cache the result
+    if (useCache) {
+      recipeCache.set(cacheKey, {
+        data: { text },
+        timestamp: Date.now()
+      });
+    }
+
+    return { text };
+  } catch (error) {
+    clearTimeout(timeoutId);
+    if (error.name === 'AbortError') {
+      throw new Error('Request timeout - please try again');
+    }
+    throw error;
+  }
+};
+
+// Retry with fallback models
+const retryWithFallback = async (prompt, models) => {
+  let lastError = null;
+  
+  for (const model of models) {
+    try {
+      console.log(`Attempting with model: ${model}`);
+      const result = await callOpenRouter(prompt, model, true);
+      return result;
+    } catch (error) {
+      console.warn(`Model ${model} failed:`, error.message);
+      lastError = error;
+      
+      // If it's a rate limit or auth error, don't try other models
+      if (error.message.includes('Rate limit') || 
+          error.message.includes('API key') || 
+          error.message.includes('Access denied')) {
+        break;
+      }
+      
+      // Wait before trying next model
+      await new Promise(res => setTimeout(res, 1000));
+      continue;
+    }
+  }
+  
+  throw lastError || new Error("All models failed to generate recipe");
+};
+
+// Main recipe generation function
 const generateRecipe = async (req, res) => {
   try {
+    // Check API health first
+    const isHealthy = await checkOpenRouterHealth();
+    if (!isHealthy) {
+      console.warn('OpenRouter health check failed');
+    }
+
     const userId = req.user?.id || req.user?._id;
 
     if (!userId) {
@@ -276,37 +513,9 @@ const generateRecipe = async (req, res) => {
       enhancedPrompt += `\n\nIMPORTANT: This must be a HIGH PROTEIN recipe (35g+ protein).`;
     }
 
-    const response = await retry(() =>
-      ai.models.generateContent({
-        model: "gemma-3-27b-it",
-        systemInstruction: `You are a professional chef creating recipes with accurate nutrition information.
-
-RESPOND WITH ONLY A JSON OBJECT - NO markdown, NO explanations, NO extra text.
-
-REQUIRED FORMAT:
-{
-  "title": "Full Recipe Name (NOT just one word!)",
-  "ingredients": ["1 cup flour", "2 eggs", "1 tsp salt"],
-  "steps": ["Preheat oven to 350F", "Mix ingredients together", "Bake for 20 minutes"],
-  "mealType": "breakfast",
-  "nutrition": {
-    "calories": 280,
-    "protein": "15g"
-  }
-}
-
-CRITICAL RULES:
-1. title MUST be a COMPLETE, DESCRIPTIVE recipe name
-2. If user specifies calorie/protein targets, your recipe MUST meet those targets
-3. nutrition.calories must be a NUMBER
-4. nutrition.protein must be a STRING with "g"
-5. Calculate nutrition based on ACTUAL ingredient amounts
-6. mealType must be: "breakfast", "lunch", or "dinner"
-
-RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
-        contents: [{ role: "user", parts: [{ text: enhancedPrompt }] }],
-      })
-    );
+    // Use retry with fallback models
+    const models = [OPENROUTER_MODEL, ...FALLBACK_MODELS.filter(m => m !== OPENROUTER_MODEL)];
+    const response = await retryWithFallback(enhancedPrompt, models);
 
     let recipeData;
     let cleanText = response.text.trim()
@@ -318,7 +527,15 @@ RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
     try {
       recipeData = JSON.parse(cleanText);
       if (Array.isArray(recipeData)) recipeData = recipeData[0];
+      
+      // Validate the recipe data
+      const validation = recipeSchema.validate(recipeData);
+      if (!validation.valid) {
+        console.warn('Recipe validation failed:', validation.error);
+        recipeData = parseRecipeFromMarkdown(response.text, prompt);
+      }
     } catch (parseError) {
+      console.warn('JSON parsing failed, falling back to markdown parsing');
       recipeData = parseRecipeFromMarkdown(response.text, prompt);
     }
 
@@ -431,9 +648,23 @@ RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
 
   } catch (error) {
     console.error("AI Generation Error:", error);
-    res.status(500).json({
+    
+    // Map common errors to appropriate status codes
+    let statusCode = 500;
+    let message = error.message || "Failed to generate recipe";
+    
+    if (error.message.includes('Rate limit')) {
+      statusCode = 429;
+    } else if (error.message.includes('API key') || error.message.includes('Access denied')) {
+      statusCode = 401;
+    } else if (error.message.includes('timeout')) {
+      statusCode = 504;
+    }
+    
+    res.status(statusCode).json({
       success: false,
-      message: error.message || "Failed to generate recipe",
+      message: message,
+      ...(process.env.NODE_ENV === 'development' && { stack: error.stack })
     });
   }
 };
@@ -469,4 +700,48 @@ const toggleRecipeVisibility = async (req, res) => {
   }
 };
 
-module.exports = { generateRecipe, toggleRecipeVisibility };
+// Health check endpoint
+const healthCheck = async (req, res) => {
+  try {
+    const isHealthy = await checkOpenRouterHealth();
+    res.status(200).json({
+      status: isHealthy ? 'healthy' : 'degraded',
+      api: 'openrouter',
+      model: OPENROUTER_MODEL,
+      cacheSize: recipeCache.size,
+      rateLimit: {
+        requests: rateLimit.requests,
+        maxRequests: rateLimit.maxRequests,
+        resetIn: Math.max(0, rateLimit.resetInterval - (Date.now() - rateLimit.lastReset))
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      status: 'unhealthy',
+      error: error.message
+    });
+  }
+};
+
+// Clear cache endpoint (for admin use)
+const clearCache = async (req, res) => {
+  try {
+    recipeCache.clear();
+    res.status(200).json({
+      success: true,
+      message: "Cache cleared successfully"
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to clear cache"
+    });
+  }
+};
+
+module.exports = { 
+  generateRecipe, 
+  toggleRecipeVisibility,
+  healthCheck,
+  clearCache
+};
