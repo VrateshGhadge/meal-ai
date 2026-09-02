@@ -121,57 +121,5 @@ app.use((err, req, res, next) => {
 // Start server
 const PORT = process.env.PORT || 3000
 app.listen(PORT, () => {
-    console.log(`🚀 Server is running on port ${PORT}`)
-    console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`)
-    console.log(`🔌 API Routes:`)
-    console.log(`   ❤️  /health - Health check`)
-    console.log(`   📁 /api/auth - Authentication routes`)
-    console.log(`   📁 /api/recipes - Recipe management`)
-    console.log(`   📁 /api/meal-plans - Meal plan management`)
-    console.log(`   📁 /api/ai - AI recipe generation`)
+    console.log(`Server is running on port ${PORT}`)
 })
-
-
-// const express = require('express')
-// const dotenv = require('dotenv')
-// const cors = require('cors')
-
-// dotenv.config();
-
-// const connectDB = require('./config/db')
-// const userRouter = require('./routes/userRoutes')
-// const recipeRouter = require('./routes/recipeRoutes')
-// const mealPlanRouter = require('./routes/mealPlanRoutes')
-// const aiRouter = require('./routes/aiRoutes');
-
-
-
-
-// const app = express()
-
-
-// app.use(
-//     cors({
-//         origin: ["http://localhost:5173", "http://localhost:8443"],
-//         // 👇 Add "PATCH" to this list
-//         methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-//         credentials: true,
-//         allowedHeaders: ['Content-Type', "Authorization"]
-//     })
-// )
-
-
-// app.use(express.json())
-
-// app.use('/api/auth', userRouter)
-// app.use('/api/recipes', recipeRouter)
-// app.use('/api/meal-plans', mealPlanRouter)  // ✅ FIXED: Changed from /api/meals to /api/meal-plans
-// app.use('/api/ai', aiRouter);
-
-// connectDB();
-
-// //routes
-// const PORT = process.env.PORT || 3000
-// app.listen(PORT, ()=>{
-//     console.log(`Server is running on port ${PORT}`);
-// })

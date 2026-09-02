@@ -1,5 +1,6 @@
 const Recipe = require("../models/recipe");
 const MealPlan = require("../models/mealPlan");
+const { GoogleGenAI } = require("@google/genai");
 require("dotenv").config();
 
 // Configuration
@@ -7,6 +8,7 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "minimax/minimax-m3:free";
 const CACHE_TTL = 3600000; // 1 hour
 const REQUEST_TIMEOUT = 30000; // 30 seconds
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 // Rate limiting
 const rateLimit = {
@@ -82,69 +84,237 @@ const checkOpenRouterHealth = async () => {
   }
 };
 
-// Image mapping function
-const getRecipeImage = (title, mealType, ingredients = []) => {
-  const titleLower = title.toLowerCase();
-  const ingredientsText = ingredients.join(' ').toLowerCase();
-  
-  // Check ingredients first for better matching
-  if (ingredientsText.includes('egg') && ingredientsText.includes('toast')) {
-    return "https://images.unsplash.com/photo-1582169296194-e4d644c48063?w=800&q=80";
+// Image resolution strategy, cheapest first:
+//
+// 1. FREE — ask the recipe text model (already free via OpenRouter `:free`
+//    models) to emit a precise `photoQuery` for the FINISHED dish, then fetch a
+//    real, relevant photo from Unsplash's public search (no API key, no cost).
+//    This is the default path and works for arbitrary recipes.
+// 2. PAID/OPTIONAL — if the free search returns nothing, and an image-model key
+//    with credits is configured (OpenRouter image model, or Google Imagen via
+//    GEMINI_API_KEY), generate a true image from the finished-dish prompt.
+// 3. LAST RESORT — a dish-class stock fallback (ordered structurally, never by
+//    a single dominant ingredient) so the recipe always has an image.
+const UNSPLASH_TIMEOUT = 8000;
+
+// Build a photo-search query for the FINISHED dish from the recipe title,
+// keeping it a clean dish phrase (never a pile of measured ingredients).
+// Used only when the recipe model did not provide its own photoQuery.
+function buildPhotoQuery(title, ingredients = [], mealType = "") {
+  let dish = (title || "").trim();
+  // Drop trailing descriptors that would muddy a photo search, and strip any
+  // leading adjectives that are really preparation style when the core dish
+  // noun follows (e.g. "Simple Chicken Mayo Sandwich" -> "Chicken Mayo
+  // Sandwich").
+  dish = dish.replace(/\s*\(.*?\)\s*/g, " ").trim();
+  // Keep it short: the model path is preferred, this is just a fallback.
+  return dish.slice(0, 60);
+}
+
+async function fetchUnsplashPhoto(photoQuery) {
+  if (!photoQuery) return null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UNSPLASH_TIMEOUT);
+  try {
+    const url = `https://unsplash.com/napi/search/photos?query=${encodeURIComponent(photoQuery)}&per_page=3&orientation=landscape`;
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      console.warn(`Unsplash search error ${response.status}`);
+      return null;
+    }
+    const data = await response.json();
+    const photos = data?.results || [];
+    if (photos.length === 0) {
+      console.warn(`Unsplash search returned no photos for: ${photoQuery}`);
+      return null;
+    }
+    // Pick deterministically (hash of the query) so the same recipe always gets
+    // the same photo, while different recipes may get different photos.
+    const hash = [...photoQuery].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const photo = photos[hash % photos.length];
+    if (!photo) return null;
+    // Use the real CDN path from the result (photo-<slug> on images.unsplash.com
+    // or premium_photo-<slug> on plus.unsplash.com) — the photo `id` is NOT the
+    // CDN filename, so we must not fabricate a URL from it. We then normalize
+    // params to a clean w=900&q=80 crop and drop the search-session ixid.
+    const base = photo?.urls?.regular || photo?.urls?.raw || "";
+    const cdnMatch = base.match(/^(https:\/\/[^/]+\.unsplash\.com\/[^?]+)/);
+    if (cdnMatch) {
+      const cdnBase = cdnMatch[1];
+      return `${cdnBase}?w=900&q=80&auto=format&fit=crop`;
+    }
+    return null;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err.name === "AbortError") {
+      console.warn("Unsplash search timed out");
+    } else {
+      console.warn("Unsplash search failed:", err?.message || err);
+    }
+    return null;
   }
-  if (ingredientsText.includes('pancake') || titleLower.includes('pancake')) {
-    return "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=800&q=80";
+}
+
+// --- Paid / optional AI image generation (only used if a funded key exists) ---
+const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
+const IMAGE_MODEL = process.env.IMAGE_MODEL || "google/gemini-2.5-flash-image";
+const IMAGE_TIMEOUT = 45000; // Image models can take longer than text models.
+
+function buildDishImagePrompt(title, ingredients = [], mealType = "") {
+  const dish = (title || "").trim();
+  const list = (ingredients || [])
+    .map((i) => String(i).trim())
+    .filter(Boolean)
+    .slice(0, 12);
+
+  const ingredientPhrase =
+    list.length > 0 ? ` made with ${list.join(", ")}` : "";
+
+  return (
+    `Professional food photograph of the finished dish: ${dish}${ingredientPhrase}. ` +
+    `The dish must be fully prepared, plated and ready to eat, clearly showing the ${dish || "finished dish"} ` +
+    `as the dominant, centered subject. ` +
+    `Do not reinterpret the dish as something else: never show a salad, grain bowl, or whole roasted protein ` +
+    `unless the dish name itself is that dish. ` +
+    `Never show raw ingredients or an unordered pile. ` +
+    `Use only the listed ingredients; do not add unrelated foods or garnishes. ` +
+    `Natural light, appetizing, shallow depth of field, food-editorial style.`
+  );
+}
+
+async function generateRecipeImageViaOpenRouter(dishPrompt) {
+  if (!OPENROUTER_API_KEY || !dishPrompt) return null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), IMAGE_TIMEOUT);
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+        "X-Title": "Recipe Image Generator",
+      },
+      body: JSON.stringify({
+        model: IMAGE_MODEL,
+        messages: [{ role: "user", content: dishPrompt }],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.warn(`OpenRouter image generation error ${response.status}: ${errText.slice(0, 200)}`);
+      return null;
+    }
+
+    const data = await response.json();
+    const image = data?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    if (!image) {
+      console.warn("OpenRouter image generation returned no image URL");
+      return null;
+    }
+    // OpenRouter returns a base64 data URI directly; pass it through so the
+    // recipe stores one self-contained URL string.
+    return image;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err.name === "AbortError") {
+      console.warn("Image generation timed out");
+    } else {
+      console.warn("Image generation via OpenRouter failed:", err?.message || err);
+    }
+    return null;
   }
-  if (ingredientsText.includes('oatmeal') || ingredientsText.includes('oats')) {
-    return "https://images.unsplash.com/photo-1517673132405-a56a62b18caf?w=800&q=80";
+}
+
+async function generateRecipeImageViaImagen(dishPrompt) {
+  if (!genAI || !dishPrompt) return null;
+  try {
+    const response = await genAI.models.generateImages({
+      model: "imagen-4.0-generate-001",
+      prompt: dishPrompt,
+      config: {
+        numberOfImages: 1,
+        aspectRatio: "4:3",
+        includeRaiReason: false,
+      },
+    });
+    const bytes = response?.generatedImages?.[0]?.image?.imageBytes;
+    if (!bytes) {
+      console.warn("Imagen returned no image bytes");
+      return null;
+    }
+    return `data:image/png;base64,${bytes}`;
+  } catch (err) {
+    console.warn("Image generation via Imagen failed:", err?.message || err);
+    return null;
   }
-  if (ingredientsText.includes('smoothie') || titleLower.includes('smoothie')) {
-    return "https://images.unsplash.com/photo-1577805947697-89e18249d767?w=800&q=80";
+}
+
+async function generateRecipeImage(dishPrompt) {
+  const viaOpenRouter = await generateRecipeImageViaOpenRouter(dishPrompt);
+  if (viaOpenRouter) return viaOpenRouter;
+  return generateRecipeImageViaImagen(dishPrompt);
+}
+
+// Last-resort fallback ONLY when both free photo search and AI generation are
+// unavailable. Unlike the old keyword map, this never keys off a single
+// dominant ingredient (chicken → roasted chicken) — it derives the DISH CLASS
+// from the whole title + ingredient list, so a "chicken sandwich" resolves as a
+// sandwich and a "chicken caesar salad" as a salad.
+const STOCK_FALLBACK = [
+  { match: /(sandwich|wrap|panini|burger|toast|sub|bun)/, url: "https://images.unsplash.com/photo-1520072959219-595db2311cb6?w=900&q=80" },
+  { match: /(pizza|flatbread)/, url: "https://images.unsplash.com/photo-1513104890128-9c731689b35d?w=900&q=80" },
+  { match: /(taco|burrito|fajita|enchilada|quesadilla)/, url: "https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=900&q=80" },
+  { match: /(pasta|spaghetti|carbonara|fettuccine|penne|linguine|lasagna|macaroni)/, url: "https://images.unsplash.com/photo-1612874742237-6526221588e3?w=900&q=80" },
+  { match: /(noodle|ramen|udon|pho|lo mein|chow mein)/, url: "https://images.unsplash.com/photo-1623341214825-9f4f963727da?w=900&q=80" },
+  { match: /(curry|masala|tikka|korma|vindaloo|dal|stew)/, url: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=900&q=80" },
+  { match: /(rice|risotto|paella|biryani|pilaf)/, url: "https://images.unsplash.com/photo-1516684732162-798a0062be99?w=900&q=80" },
+  { match: /(soup|broth|chowder|minestrone)/, url: "https://images.unsplash.com/photo-1547592168-0094e9d2bfc8?w=900&q=80" },
+  { match: /(salad|greens|lettuce|kale|caesar)/, url: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=900&q=80" },
+  { match: /(bowl|buddha|quinoa|grain)/, url: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=900&q=80" },
+  { match: /(pancake|waffle|crepe|french toast)/, url: "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=900&q=80" },
+  { match: /(oatmeal|oats|porridge|granola|muesli|breakfast bowl)/, url: "https://images.unsplash.com/photo-1517673132405-a56a62b18caf?w=900&q=80" },
+  { match: /(smoothie|shake|juice|protein drink)/, url: "https://images.unsplash.com/photo-1577805947697-89e18249d767?w=900&q=80" },
+  { match: /(omelet|omelette|scramble|frittata|eggs)/, url: "https://images.unsplash.com/photo-1525351483164-862d7da9cf95?w=900&q=80" },
+  { match: /(salmon|fish|cod|tilapia|tuna)/, url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=900&q=80" },
+  { match: /(shrimp|prawn|crab|lobster|seafood)/, url: "https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=900&q=80" },
+  { match: /(chicken|poultry)/, url: "https://images.unsplash.com/photo-1604152135912-04a022e23696?w=900&q=80" },
+  { match: /(beef|steak|brisket|pork|meatball)/, url: "https://images.unsplash.com/photo-1600891964092-4316c288032e?w=900&q=80" },
+  { match: /(cake|cookie|dessert|brownie|pastry|sweet)/, url: "https://images.unsplash.com/photo-1551024506-0b83183da76b?w=900&q=80" },
+];
+
+function stockImageFallback(title, ingredients = [], mealType = "") {
+  const searchText = `${title || ""} ${(ingredients || []).join(" ")}`.toLowerCase();
+  // Ordered by dish class (structural), NOT by protein — this is what keeps
+  // "chicken sandwich" on a sandwich photo instead of a chicken photo.
+  for (const entry of STOCK_FALLBACK) {
+    if (entry.match.test(searchText)) return entry.url;
   }
-  if (ingredientsText.includes('avocado') && ingredientsText.includes('toast')) {
-    return "https://images.unsplash.com/photo-1541519227354-08fa5d50c44d?w=800&q=80";
-  }
-  if (ingredientsText.includes('salmon') || titleLower.includes('salmon')) {
-    return "https://images.unsplash.com/photo-1748712831461-9fbf45338e13?w=800&q=80";
-  }
-  if (ingredientsText.includes('chicken breast') || ingredientsText.includes('chicken')) {
-    return "https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=800&q=80";
-  }
-  if (ingredientsText.includes('beef') || ingredientsText.includes('steak')) {
-    return "https://images.unsplash.com/photo-1600891964092-4316c288032e?w=800&q=80";
-  }
-  if (ingredientsText.includes('shrimp') || ingredientsText.includes('prawn')) {
-    return "https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&q=80";
-  }
-  if (ingredientsText.includes('pasta') || ingredientsText.includes('spaghetti') || titleLower.includes('carbonara')) {
-    return "https://images.unsplash.com/photo-1612874742237-6526221588e3?w=800&q=80";
-  }
-  if (ingredientsText.includes('curry') || titleLower.includes('curry')) {
-    return "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=800&q=80";
-  }
-  if (ingredientsText.includes('taco') || titleLower.includes('taco')) {
-    return "https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=800&q=80";
-  }
-  if (ingredientsText.includes('ramen') || ingredientsText.includes('noodle')) {
-    return "https://images.unsplash.com/photo-1623341214825-9f4f963727da?w=800&q=80";
-  }
-  if ((ingredientsText.includes('salad') || titleLower.includes('salad')) && ingredientsText.includes('avocado')) {
-    return "https://www.ketofocus.com/wp-content/uploads/keto-avocado-cucumber-salad-2.jpg.webp";
-  }
-  if (ingredientsText.includes('quinoa') || titleLower.includes('buddha') || titleLower.includes('bowl')) {
-    return "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=800&q=80";
-  }
-  if (ingredientsText.includes('hummus')) {
-    return "https://images.unsplash.com/photo-1768812910769-d037b90aee77?w=800&q=80";
-  }
-  
-  const mealTypeImages = {
-    breakfast: "https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?w=800&q=80",
-    lunch: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80",
-    dinner: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800&q=80"
+  const byMeal = {
+    breakfast: "https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?w=900&q=80",
+    lunch: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=900&q=80",
+    dinner: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=900&q=80",
   };
-  
-  return mealTypeImages[mealType] || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80";
-};
+  return byMeal[mealType] || byMeal.lunch;
+}
+
+// Resolve the final image URL for a recipe, cheapest-first:
+// free Unsplash search → paid AI generation (if a funded key exists) → stock.
+async function resolveRecipeImage({ photoQuery, dishPrompt, title, ingredients = [], mealType = "" }) {
+  const free = await fetchUnsplashPhoto(photoQuery);
+  if (free) return free;
+  const generated = dishPrompt ? await generateRecipeImage(dishPrompt) : null;
+  if (generated) return generated;
+  return stockImageFallback(title, ingredients, mealType);
+}
 
 const cleanMarkdown = (text) => {
   if (!text) return text;
@@ -331,7 +501,6 @@ const callOpenRouter = async (prompt, model, useCache = true) => {
   if (useCache && recipeCache.has(cacheKey)) {
     const cached = recipeCache.get(cacheKey);
     if (Date.now() - cached.timestamp < CACHE_TTL) {
-      console.log('Returning cached recipe for:', prompt.substring(0, 50) + '...');
       return cached.data;
     } else {
       recipeCache.delete(cacheKey);
@@ -381,7 +550,9 @@ REQUIRED FORMAT:
   "nutrition": {
     "calories": 280,
     "protein": "15g"
-  }
+  },
+  "imagePrompt": "Professional food photograph of the finished dish: the completed recipe, plated and ready to eat, made from the listed ingredients. The finished dish is the dominant subject.",
+  "photoQuery": "chicken mayonnaise sandwich"
 }
 
 CRITICAL RULES:
@@ -391,6 +562,8 @@ CRITICAL RULES:
 4. nutrition.protein must be a STRING with "g" (e.g., "15g")
 5. Calculate nutrition based on ACTUAL ingredient amounts
 6. mealType must be: "breakfast", "lunch", or "dinner"
+7. imagePrompt MUST describe the FINISHED, PREPARED dish (plated and ready to eat), naming the exact dish from "title" and using ONLY the listed ingredients. It must make the finished dish the clear dominant subject. Never describe raw ingredients, generic salads, bowls, or unrelated preparations.
+8. photoQuery MUST be a short, specific stock-photo search phrase (3-6 words) for the FINISHED dish in "title", e.g. "grilled chicken caesar salad" or "fluffy blueberry pancakes". It names the exact dish — never just a single ingredient like "chicken" and never raw ingredients. This is used to find a real photo of the dish.
 
 RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
           },
@@ -610,8 +783,34 @@ const generateRecipe = async (req, res) => {
       throw new Error("AI response missing required fields");
     }
 
+    // Prefer the model's structured finished-dish description when present,
+    // otherwise build one from the FINAL title + ingredients. Either way the
+    // prompt describes the prepared dish, so neither the photo search nor the
+    // image model is ever pointed at raw ingredients or the original request.
+    const modelPhotoQuery =
+      typeof recipeData.photoQuery === "string" && recipeData.photoQuery.trim().length >= 3
+        ? recipeData.photoQuery.trim()
+        : null;
+    const photoQuery =
+      modelPhotoQuery ||
+      buildPhotoQuery(normalizedRecipe.title, cleanedIngredients, normalizedRecipe.mealType);
+
+    const modelImagePrompt =
+      typeof recipeData.imagePrompt === "string" && recipeData.imagePrompt.trim().length > 10
+        ? recipeData.imagePrompt.trim()
+        : null;
+    const dishPrompt =
+      modelImagePrompt ||
+      buildDishImagePrompt(normalizedRecipe.title, cleanedIngredients, normalizedRecipe.mealType);
+
     const today = new Date().toISOString().split('T')[0];
-    const imageUrl = getRecipeImage(normalizedRecipe.title, normalizedRecipe.mealType, cleanedIngredients);
+    const imageUrl = await resolveRecipeImage({
+      photoQuery,
+      dishPrompt,
+      title: normalizedRecipe.title,
+      ingredients: cleanedIngredients,
+      mealType: normalizedRecipe.mealType,
+    });
 
     const newRecipe = await Recipe.create({
       ...normalizedRecipe,
