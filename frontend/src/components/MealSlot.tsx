@@ -65,6 +65,9 @@ export function MealSlot({
                     className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] will-change-transform"
                     loading="lazy"
                     decoding="async"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = recipeImageUrl(undefined);
+                    }}
                   />
                 </button>
                 <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 py-0.5">
