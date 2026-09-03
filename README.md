@@ -1,284 +1,145 @@
-# 🍽️ MealAI - AI-Powered Meal Planning App
+# MealAI
 
-A modern, full-stack meal planning application powered by AI. Generate custom recipes, manage your daily meal plans, and track nutrition goals with ease.
-
-
+A meal planning app that generates recipes on demand and helps you organize your daily meals.
 
 https://github.com/user-attachments/assets/fe73542f-80e9-4900-a2e0-bb2c232b99f9
 
+## Features
 
+- Generate recipes from a list of ingredients, dietary restrictions, or a general craving
+- Recipes come with a title, ingredients, instructions, and estimated nutrition (calories, protein, carbs, fat)
+- Recipe generation respects constraints in the prompt (e.g. "under 500 calories")
+- Daily dashboard for organizing meals by breakfast, lunch, and dinner
+- Recipe library with filtering by meal type
+- JWT-based auth with protected routes
+- AI-generated recipes are flagged separately and can be deleted
 
+## Tech Stack
 
+**Frontend**
+- React 19
+- React Router
+- Tailwind CSS v4
+- Vite + TypeScript
 
-## ✨ Features
+**Backend**
+- Node.js / Express 5
+- MongoDB with Mongoose
+- JWT for auth, bcrypt for password hashing
 
-### 🪄 AI Recipe Generation
-- Generate custom recipes based on ingredients, dietary restrictions, or cravings
-- Powered by Google's Gemini AI (gemma-3-27b-it)
-- Smart nutrition calculation based on your requirements
-- Automatic recipe categorization (breakfast, lunch, dinner)
+**AI**
+- OpenRouter chat models for recipe generation (defaults to a free model)
+- Optional Google Imagen for image generation
 
-### 📅 Daily Meal Planning
-- Interactive dashboard for managing daily meals
-- Drag-and-drop meal organization
-- Track completed meals
-- Visual meal cards with nutrition info
-
-### 📚 Recipe Library
-- Curated collection of healthy recipes
-- Filter by meal type
-- AI-generated recipe management
-- Beautiful recipe cards with high-quality images
-
-### 🎯 Key Capabilities
-- Real-time nutrition tracking (calories, protein, carbs, fat)
-- Responsive design (mobile & desktop)
-- User authentication with JWT
-- Beautiful, modern UI with smooth animations
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-- **React** - UI library
-- **React Router** - Navigation
-- **Tailwind CSS** - Styling
-- **Axios** - HTTP client
-
-### Backend
-- **Node.js** - Runtime
-- **Express.js** - Web framework
-- **MongoDB** - Database
-- **Mongoose** - ODM
-- **JWT** - Authentication
-- **Google Gemini AI** - Recipe generation
-
----
-
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-- Node.js (v16 or higher)
-- MongoDB (local or Atlas)
-- Google Gemini API key
 
-### Installation
+- Node.js 22 (pinned via mise, see `frontend/.mise.toml`; the frontend uses pnpm)
+- MongoDB (local instance or Atlas)
+- An OpenRouter API key
 
-1. **Clone the repository**
+### Setup
+
+Clone the repo:
+
 ```bash
-git clone https://github.com/YOUR_USERNAME/mealai.git
-cd mealai
+git clone https://github.com/VrateshGhadge/meal-ai.git
+cd meal-planner
 ```
 
-2. **Install backend dependencies**
+Install backend dependencies:
+
 ```bash
 cd backend
-npm install
+pnpm install
 ```
 
-3. **Install frontend dependencies**
+Install frontend dependencies:
+
 ```bash
 cd ../frontend
-npm install
+pnpm install
 ```
 
-4. **Set up environment variables**
+Create `backend/.env`:
 
-Create `.env` file in the `backend` folder:
 ```env
 PORT=3000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret_key
-GEMINI_API_KEY=your_gemini_api_key
+MONGO_URL=mongodb+srv://...
+JWT_SECRET=something-long-and-random
+OPENROUTER_API_KEY=...
+OPENROUTER_MODEL=minimax/minimax-m3:free
+APP_URL=http://localhost:3000
 ```
 
-5. **Start the backend server**
+Create `frontend/.env` pointing at the backend:
+
+```env
+VITE_API_BASE_URL=http://localhost:3000/api
+```
+
+Run the backend:
+
 ```bash
 cd backend
-npm start
+pnpm start
 ```
 
-6. **Start the frontend development server**
+Run the frontend (in a separate terminal):
+
 ```bash
 cd frontend
-npm run dev
+pnpm dev
 ```
 
-7. **Open your browser**
-Navigate to `http://localhost:5173`
+The app will be available at `http://localhost:5173`.
 
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```
-mealai/
-├── src
-│   ├── config
-│   │   └── db.js
-│   ├── controllers
-│   │   ├── aiController.js
-│   │   ├── authController.js
-│   │   ├── mealPlanController.js
-│   │   └── recipeController.js
-│   ├── middleware
-│   │   └── authMiddleware.js
-│   ├── models
-│   │   ├── mealPlan.js
-│   │   ├── recipe.js
-│   │   └── user.js
-│   ├── routes
-│   │   ├── aiRoutes.js
-│   │   ├── mealPlanRoutes.js
-│   │   ├── recipeRoutes.js
-│   │   └── userRoutes.js
-│   ├── scripts
-│   │   ├── clean.js
-│   │   ├── seedAI.js
-│   │   └── seedRecipes.js
-│   ├── utils
-│   │   └── ingredientMatcher.js
-│   ├── validation
-│   │   └── authValidator.js
-│   └── index.js
-│   ├── package.json
-│   └── .env
+meal-planner/
+├── backend/
+│   └── src/
+│       ├── config/          # DB connection
+│       ├── controllers/     # Route logic (auth, recipes, meal plans, AI)
+│       ├── middleware/      # Auth middleware
+│       ├── models/          # Mongoose schemas
+│       ├── routes/          # Express routes
+│       ├── scripts/         # Seed / cleanup scripts
+│       ├── utils/           # Ingredient matching, etc.
+│       └── validation/      # Request validators
 │
-├── frontend/
-├── src
-│   ├── api
-│   │   ├── client.js
-│   │   └── mealsApi.js
-│   ├── auth
-│   │   ├── AuthContext.jsx
-│   │   └── AuthGuard.jsx
-│   ├── components
-│   │   ├── ConfirmModal.jsx
-│   │   ├── EmptyState.jsx
-│   │   ├── Loader.jsx
-│   │   ├── MagicGenerateModal.jsx
-│   │   ├── MealDetailModal.jsx
-│   │   ├── Toast.jsx
-│   │   └── navbar.jsx
-│   ├── pages
-│   │   ├── Library
-│   │   │   └── LibraryPage.jsx
-│   │   ├── Today
-│   │   │   ├── MealCard.jsx
-│   │   │   ├── MealSection.jsx
-│   │   │   └── TodayPage.jsx
-│   │   ├── dashboard
-│   │   │   ├── DailyMealCard.jsx
-│   │   │   └── MealCard.jsx
-│   │   ├── LoginPage.jsx
-│   │   └── RegistrationPage.jsx
-│   ├── App.css
-│   ├── index.css
-│   └── main.jsx
-│   └── .env
-│   ├── package.json
-│   └── vite.config.js
-│
-├── .gitignore
-└── README.md
+└── frontend/
+    └── src/
+        ├── api/              # API client
+        ├── auth/             # Auth context and route guards
+        ├── components/       # Shared UI components
+        ├── hooks/
+        ├── lib/              # Types and formatting helpers
+        └── pages/            # Today, Create, Library, RecipeDetail, Auth
 ```
 
----
+## API Endpoints
 
-## 🎨 Key Features Explained
+**Auth**
+- `POST /api/auth/signup`
+- `POST /api/auth/signin`
 
-### AI Recipe Generation
-The app uses Google's Gemini AI to generate custom recipes. Users can:
-- Describe ingredients they have
-- Specify dietary goals (high protein, low calorie, etc.)
-- Set nutrition targets
-- Choose meal type
+**Recipes**
+- `GET /api/recipes`
+- `DELETE /api/recipes/:recipeId`
 
-The AI then creates a complete recipe with:
-- Title
-- Ingredient list with measurements
-- Step-by-step instructions
-- Accurate nutrition information
-- Auto-selected recipe image
+**Meal Plans**
+- `GET /api/meal-plans/today`
+- `POST /api/meal-plans/create-plan`
+- `POST /api/meal-plans/:mealPlanId/update`
+- `DELETE /api/meal-plans/:planId/meals/:mealId`
 
-### Smart Nutrition Calculation
-- Extracts nutrition targets from user prompts
-- Calculates calories and macros based on ingredients
-- Respects user-specified limits (e.g., "under 500 calories")
-- Provides realistic nutrition estimates
+**AI**
+- `POST /api/ai/generate-recipe`
+- `PATCH /api/ai/recipes/:recipeId/visibility`
 
-### Recipe Management
-- AI-generated recipes are marked with a special badge
-- Users can delete their AI-generated recipes
-- Recipes in active meal plans are protected from deletion
-- Beautiful recipe cards with hover effects
+## Notes
 
----
-
-## 🔐 Authentication
-
-The app uses JWT-based authentication:
-- Secure user registration and login
-- Password hashing with bcrypt
-- Protected routes with middleware
-- Token stored in localStorage
-
----
-
-## 🌐 API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login user
-
-### Recipes
-- `GET /api/recipes` - Get all public recipes
-- `DELETE /api/recipes/:id` - Delete AI-generated recipe
-
-### Meal Plans
-- `GET /api/meal-plans/today` - Get today's meal plan
-- `POST /api/meal-plans/create-plan` - Create new meal plan
-- `POST /api/meal-plans/:id/update` - Update meal
-- `DELETE /api/meal-plans/:planId/meals/:mealId` - Delete meal
-
-### AI
-- `POST /api/ai/generate-recipe` - Generate recipe with AI
-
----
-
-## 🎯 Future Enhancements
-
-- [ ] Grocery list generation
-- [ ] Meal prep suggestions
-- [ ] Calendar view for weekly planning
-- [ ] Recipe sharing with friends
-- [ ] Nutrition goal tracking
-- [ ] Favorite recipes
-- [ ] Recipe ratings and reviews
-- [ ] Export meal plans to PDF
-
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
----
-
-## 📧 Contact
-
-For questions or feedback, please open an issue on GitHub.
-
----
-
-## 🙏 Acknowledgments
-
-- Google Gemini AI for recipe generation
-- Unsplash for recipe images
-- Tailwind CSS for styling utilities
-
----
-
-**Built with ❤️ using React, Node.js, and AI**
+Recipe images are pulled from Unsplash. Nutrition values from the AI are estimates, not lab-verified figures — treat them as a rough guide rather than exact data.
