@@ -14,14 +14,20 @@ const aiRouter = require('./routes/aiRoutes');
 const app = express()
 
 // CORS Configuration
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:8443",
+  process.env.FRONTEND_URL
+].filter(Boolean);
+
 app.use(
-    cors({
-        origin: ["http://localhost:5173", "http://localhost:8443"],
-        methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-        credentials: true,
-        allowedHeaders: ['Content-Type', "Authorization"]
-    })
-)
+  cors({
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"]
+  })
+);
 
 // Body parser middleware
 app.use(express.json())
