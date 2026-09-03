@@ -2,7 +2,10 @@
 
 A meal planning app that generates recipes on demand and helps you organize your daily meals.
 
-https://github.com/user-attachments/assets/fe73542f-80e9-4900-a2e0-bb2c232b99f9
+
+
+https://github.com/user-attachments/assets/d95fb015-7798-47d0-815d-9db91750b06c
+
 
 ## Features
 
