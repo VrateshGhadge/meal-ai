@@ -11,6 +11,10 @@ const recipeRouter = require('./routes/recipeRoutes')
 const mealPlanRouter = require('./routes/mealPlanRoutes')
 const aiRouter = require('./routes/aiRoutes');
 
+if ((process.env.JWT_SECRET || '').length < 32) {
+    console.warn('JWT_SECRET is shorter than 32 characters and could be guessed. Use a long random value.')
+}
+
 const app = express()
 
 // CORS Configuration

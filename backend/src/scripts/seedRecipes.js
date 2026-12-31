@@ -4,6 +4,8 @@ const MealPlan = require('../models/mealPlan');
 const User = require('../models/user');
 require('dotenv').config();
 
+require('./confirmWipe')('ALL recipes and ALL meal plans');
+
 const seed = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URL);

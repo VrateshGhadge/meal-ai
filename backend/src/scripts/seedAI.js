@@ -3,6 +3,8 @@ const Recipe = require('../models/recipe');
 const { generateRecipeData } = require('../controllers/aiController');
 require('dotenv').config();
 
+require('./confirmWipe')('ALL recipes');
+
 
 const menuPrompts = [
     "fluffy blueberry pancakes",

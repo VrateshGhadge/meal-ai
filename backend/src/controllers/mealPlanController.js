@@ -1,12 +1,12 @@
 const MealPlan = require('../models/mealPlan');
-const user = require('../models/user');
+const Recipe = require('../models/recipe');
 const mongoose = require('mongoose'); 
 
 
 async function createMealPlan(req, res) {
     try {
         const userId = req.user.id || req.user._id;
-        const { date, startDate, endDate, meals } = req.body;
+        const { date, startDate, endDate } = req.body;
 
         if (!date && (!startDate || !endDate)) {
             return res.status(400).json({
@@ -23,7 +23,7 @@ async function createMealPlan(req, res) {
         const newMealPlan = new MealPlan({
             userId,
             date: date || startDate,
-            meals: meals || []
+            meals: [] // added through updateMeal, which checks access to each recipe
         });
 
         await newMealPlan.save();
@@ -94,6 +94,15 @@ async function updateMeal(req, res) {
 
         if (!mealPlan) {
             return res.status(404).json({ success: false, msg: "Meal plan not found" });
+        }
+
+        // The response includes the full recipe, so only allow ones this user may see.
+        const canUseRecipe = mongoose.isValidObjectId(recipeId) && await Recipe.exists({
+            _id: recipeId,
+            $or: [{ user: userId }, { isPublic: true }]
+        });
+        if (!canUseRecipe) {
+            return res.status(404).json({ success: false, msg: "Recipe not found" });
         }
 
         mealPlan.meals.push({

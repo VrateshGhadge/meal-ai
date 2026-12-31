@@ -1,31 +1,4 @@
 const Recipe = require('../models/recipe')
-const { matchRecipes } = require('../utils/ingredientMatcher')
-
-async function searchRecipe(req, res){
-    try{
-        const ingredients  = req.body.ingredients
-
-        if(!ingredients || ingredients.length === 0){
-            return res.status(400).json({
-                msg: 'Ingredients required',
-            });
-        };
-
-        const recipes = await Recipe.find();
-        const results = matchRecipes(ingredients, recipes)
-
-        res.json({
-            success: true,
-            count: results.length,
-            data: results
-        })
-    }catch(err){
-        return res.status(500).json({
-            msg: "Server error"
-        })
-    }
-}
-
 
 async function getAllRecipes(req, res) {
     try {
@@ -95,6 +68,5 @@ async function deleteRecipe(req, res) {
 
 module.exports = {
   getAllRecipes,
-  searchRecipe,
   deleteRecipe  
 };
