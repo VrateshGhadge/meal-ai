@@ -53,8 +53,15 @@ export default function App() {
           <Route path="/today" element={<TodayPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/recipes/:id" element={<RecipeDetailPage />} />
-          <Route path="/create" element={<CreatePage />} />
         </Route>
+        <Route
+          path="/create"
+          element={
+            <AuthGuard>
+              <CreatePage />
+            </AuthGuard>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
