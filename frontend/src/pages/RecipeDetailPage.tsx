@@ -1,386 +1,352 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Check, Globe, Lock, Plus, X } from "lucide-react";
-import { motion } from "motion/react";
-import { ApiError, apiRequest } from "../api/client";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import { addMealToToday, deleteRecipe, toggleRecipeVisibility } from "../api/api";
-import type { MealType, Recipe } from "../lib/types";
-import { fadeUp, mealLabel, parseMacro, recipeImageUrl } from "../lib/format";
-import { ConfirmModal } from "../components/ConfirmModal";
-import { Spinner } from "../components/Spinner";
-import { useToast } from "../hooks/useToast";
+import { ApiError, apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Notice } from "../components/Notice";
+import { RecipeImage } from "../components/RecipeImage";
+import { useEntry } from "../components/Reveal";
+import { Switch } from "../components/Switch";
+import { useToast } from "../hooks/useToast";
+import { parseMacro } from "../lib/format";
+import { MEALS } from "../lib/meals";
+import type { MealType, Recipe } from "../lib/types";
 
-const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner"];
+type Status = "loading" | "missing" | "error" | "ready";
+type LinkState = { recipe?: Recipe; from?: string } | null;
 
-type Status = "loading" | "ready" | "notfound" | "error";
-
-interface DetailNavState {
-  recipe?: Recipe;
-  from?: string;
-}
+const COLUMNS =
+  "grid grid-cols-1 gap-x-[clamp(28px,5vw,76px)] gap-y-[18px] desktop:grid-cols-2 desktop:items-start";
+const PHOTO = "h-80 rounded-[36px] tablet:h-[680px]";
+const SECTION_TITLE = "text-[26px] leading-[1.12] font-medium tracking-[-0.035em]";
 
 export function RecipeDetailPage() {
-  const { id } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { show } = useToast();
+  const { id = "" } = useParams();
+  return <RecipeDetail key={id} id={id} />;
+}
+
+function RecipeDetail({ id }: { id: string }) {
+  const { state, key } = useLocation();
+  const { recipe: passed, from = "/library" } = (state as LinkState) ?? {};
+
+  // The page we came from hands over its copy, so there is something to show while the latest one loads.
+  const [recipe, setRecipe] = useState<Recipe | null>(passed?._id === id ? passed : null);
+  const [status, setStatus] = useState<Status>(recipe ? "ready" : "loading");
   const { userId } = useAuth();
+  const navigate = useNavigate();
 
-  const navState = (location.state as DetailNavState | null) ?? null;
-  const seeded = navState?.recipe && navState.recipe._id === id ? navState.recipe : null;
-
-  const [recipe, setRecipe] = useState<Recipe | null>(seeded);
-  const [status, setStatus] = useState<Status>(seeded ? "ready" : "loading");
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const [picking, setPicking] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [addedType, setAddedType] = useState<MealType | null>(null);
-  const [visibilityLoading, setVisibilityLoading] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  // Fetch the recipe. When we arrived from Library/Today the full object is in
-  // location.state (instant paint); on a hard refresh / deep link we load it.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    if (!id) {
-      setRecipe(null);
-      setStatus("notfound");
-      return;
-    }
-    if (seeded) {
-      setRecipe(seeded);
+  const load = useCallback(async () => {
+    setStatus((current) => (current === "error" ? "loading" : current));
+    try {
+      const res = await apiRequest<{ data: Recipe }>(`/recipes/${encodeURIComponent(id)}`);
+      setRecipe(res.data);
       setStatus("ready");
-      return;
+    } catch (err) {
+      // 400 is an ID that can't exist, such as a mistyped link.
+      const missing = err instanceof ApiError && (err.status === 404 || err.status === 400);
+      if (missing) setStatus("missing");
+      else setStatus((current) => (current === "ready" ? current : "error"));
     }
-    let cancelled = false;
-    setStatus("loading");
-    setError(null);
-    apiRequest<{ success: boolean; data: Recipe }>(`/recipes/${encodeURIComponent(id)}`)
-      .then((res) => {
-        if (cancelled) return;
-        setRecipe(res.data);
-        setStatus("ready");
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        // 400 is an ID that can't exist, such as a mistyped link.
-        if (e instanceof ApiError && (e.status === 404 || e.status === 400)) {
-          setStatus("notfound");
-          return;
-        }
-        setError(e instanceof Error ? e.message : "Failed to load recipe");
-        setStatus("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, seeded, reloadKey]);
+  }, [id]);
 
-  const canGoBack = location.key !== "default";
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const goBack = () => {
-    if (canGoBack) navigate(-1);
-    else navigate("/library");
+  // Going back in the history also brings back the scroll position.
+  const goBack = (e: MouseEvent) => {
+    if (key === "default" || !state) return;
+    e.preventDefault();
+    navigate(-1);
   };
 
-  const handleAdd = async (mealType: MealType) => {
-    if (!recipe || adding) return;
+  if (status === "loading") return <LoadingRecipe />;
+
+  if (status === "missing") {
+    return (
+      <Notice
+        title="This recipe isn’t here"
+        text="It may have been deleted, or made private by the person who created it."
+      >
+        <Link to="/library" className="btn btn-dark btn-lg">
+          Browse recipes
+        </Link>
+      </Notice>
+    );
+  }
+
+  if (status === "error" || !recipe) {
+    return (
+      <Notice title="The recipe didn’t load" text="Check your connection, then try again.">
+        <button type="button" onClick={load} className="btn btn-dark btn-lg">
+          Retry
+        </button>
+      </Notice>
+    );
+  }
+
+  const meal = MEALS.find(({ type }) => type === recipe.mealType);
+  const isMine = recipe.isAiGenerated && recipe.user === userId;
+  const facts = [
+    { label: "Calories", value: recipe.nutrition.calories },
+    { label: "Protein", value: `${parseMacro(recipe.nutrition.protein)} g` },
+    { label: "Carbs", value: `${parseMacro(recipe.nutrition.carbs)} g` },
+    { label: "Fat", value: `${parseMacro(recipe.nutrition.fat)} g` },
+  ];
+
+  return (
+    <div className={`pb-5 ${COLUMNS}`}>
+      <div className={`relative overflow-hidden desktop:sticky desktop:top-[94px] ${PHOTO} ${meal?.tint}`}>
+        <RecipeImage recipe={recipe} alt={recipe.title} className="size-full animate-pop" />
+        <Link to={from} onClick={goBack} className="btn btn-light btn-sm absolute top-4 left-4 gap-2">
+          <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className="stroke-icon">
+            <path d="M9 3L5 7l4 4" />
+          </svg>
+          {from === "/today" ? "Today" : "Recipes"}
+        </Link>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-7 pt-[clamp(4px,2vw,32px)]">
+        <div className="flex flex-col items-start gap-4">
+          <div className="flex flex-wrap gap-2 text-base font-medium">
+            <span className={`rounded-[20px] px-4 py-[7px] ${meal?.tint}`}>{meal?.label}</span>
+            {recipe.isAiGenerated && (
+              <span className="inline-flex items-center gap-[7px] rounded-[20px] bg-mist py-[5px] pr-4 pl-[9px]">
+                <img src="/bowl.svg" alt="" className="size-[26px]" />
+                AI recipe
+              </span>
+            )}
+          </div>
+          <h1 className="max-w-full text-[clamp(42px,5vw,68px)] leading-none font-medium tracking-[-0.045em] text-balance wrap-break-word">
+            {recipe.title}
+          </h1>
+        </div>
+
+        <dl className="grid grid-cols-4 rounded-[30px] bg-mist px-2 py-5 text-center">
+          {facts.map(({ label, value }) => (
+            <div key={label} className="flex flex-col-reverse">
+              <dt className="text-base text-ink-muted">{label}</dt>
+              <dd className="text-[clamp(24px,2.4vw,32px)] leading-[1.2] font-medium tracking-[-0.04em]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <AddToToday recipe={recipe} />
+        {isMine && <OwnerControls recipe={recipe} onChange={setRecipe} returnTo={from} />}
+
+        <section>
+          <h2 className={`mb-3.5 ${SECTION_TITLE}`}>Ingredients</h2>
+          <ul className="grid grid-cols-1 gap-x-7 tablet:grid-cols-2">
+            {recipe.ingredients.map((ingredient, i) => (
+              <li key={i} className="border-t border-[#E3E9F0] py-[13px]">
+                {ingredient}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <Method steps={recipe.steps} />
+      </div>
+    </div>
+  );
+}
+
+/** A button that opens a choice of meals. */
+function AddToToday({ recipe }: { recipe: Recipe }) {
+  const [picking, setPicking] = useState(false);
+  const [opened, setOpened] = useState(false); // so the button only takes the focus back after a choice
+  const [adding, setAdding] = useState(false);
+  const { show } = useToast();
+
+  const add = async (type: MealType) => {
     setAdding(true);
     try {
-      await addMealToToday(recipe._id, mealType);
-      setAddedType(mealType);
-      window.setTimeout(() => {
-        setPicking(false);
-        setAddedType(null);
-      }, 1500);
-    } catch (e) {
-      show(e instanceof Error ? e.message : "Failed to add meal", "error");
+      await addMealToToday(recipe._id, type);
+      setPicking(false);
+      show(`${recipe.title} added to ${type}.`, "success", { label: "See today", to: "/today" });
+    } catch {
+      show(`Couldn’t add it to ${type}. Try again.`, "error");
     } finally {
       setAdding(false);
     }
   };
 
-  const handleToggleVisibility = async () => {
-    if (!recipe?.isAiGenerated || visibilityLoading) return;
-    const next = !recipe.isPublic;
-    setVisibilityLoading(true);
-    try {
-      const updated = await toggleRecipeVisibility(recipe._id, next);
-      setRecipe((prev) =>
-        prev
-          ? { ...prev, isPublic: !!updated.isPublic, title: updated.title ?? prev.title }
-          : prev,
-      );
-      show(updated.isPublic ? "Recipe is now public" : "Recipe is now private", "success");
-    } catch (e) {
-      show(e instanceof Error ? e.message : "Failed to update visibility", "error");
-    } finally {
-      setVisibilityLoading(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!recipe || deleting) return;
-    setDeleting(true);
-    try {
-      await deleteRecipe(recipe._id);
-      show("Recipe deleted", "success");
-      navigate(navState?.from && navState.from !== location.pathname ? navState.from : "/library", {
-        replace: true,
-      });
-    } catch (e) {
-      show(e instanceof Error ? e.message : "Failed to delete recipe", "error");
-      setConfirmDelete(false);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const renderBack = (
-    <button
-      onClick={goBack}
-      className="inline-flex items-center gap-2 text-[13px] tracking-wide text-muted-foreground hover:text-foreground transition-colors"
-      aria-label="Go back"
-    >
-      <ArrowLeft size={14} aria-hidden />
-      Back
-    </button>
-  );
-
-  if (status === "loading") {
+  if (!picking) {
     return (
-      <motion.div {...fadeUp} className="space-y-8">
-        {renderBack}
-        <div className="flex items-center justify-center py-24">
-          <Spinner size={32} />
-        </div>
-      </motion.div>
-    );
-  }
-
-  if (status === "error") {
-    return (
-      <motion.div {...fadeUp} className="space-y-8">
-        {renderBack}
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-4 flex flex-wrap items-center justify-between gap-3"
+      <div>
+        <button
+          type="button"
+          autoFocus={opened}
+          onClick={() => {
+            setPicking(true);
+            setOpened(true);
+          }}
+          className="btn btn-dark btn-lg min-w-[190px]"
         >
-          <p className="text-sm text-destructive">{error}</p>
-          <button
-            onClick={() => setReloadKey((k) => k + 1)}
-            className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      </motion.div>
+          Add to today
+        </button>
+      </div>
     );
   }
-
-  if (status === "notfound" || !recipe) {
-    return (
-      <motion.div {...fadeUp} className="space-y-8">
-        {renderBack}
-        <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-20 text-center">
-          <h1 className="font-[var(--font-display)] text-2xl font-medium tracking-tight">
-            Recipe not found
-          </h1>
-          <p className="mt-2 max-w-[40ch] text-sm text-muted-foreground">
-            This recipe may have been deleted or is no longer visible to you.
-          </p>
-          <button
-            onClick={() => navigate("/library")}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            Back to recipes
-          </button>
-        </div>
-      </motion.div>
-    );
-  }
-
-  const stats = [
-    { label: "Calories", value: String(recipe.nutrition.calories), unit: "kcal" },
-    { label: "Protein", value: String(parseMacro(recipe.nutrition.protein)), unit: "g" },
-    { label: "Carbs", value: String(parseMacro(recipe.nutrition.carbs)), unit: "g" },
-    { label: "Fat", value: String(parseMacro(recipe.nutrition.fat)), unit: "g" },
-  ];
 
   return (
-    <motion.div {...fadeUp} className="space-y-10">
-      {renderBack}
+    <div
+      role="group"
+      aria-labelledby="which-meal"
+      className="flex max-w-[520px] animate-pop flex-col gap-3.5 rounded-[32px] bg-white px-2 pt-[18px] pb-2 shadow-[0_24px_60px_-22px_rgba(32,52,92,0.42)]"
+    >
+      <div className="flex items-center justify-between gap-3 pr-2.5 pl-4">
+        <strong id="which-meal" className="text-lg font-semibold tracking-[-0.02em]">
+          Which meal?
+        </strong>
+        <button
+          type="button"
+          onClick={() => setPicking(false)}
+          className="btn btn-sm text-ink-muted hover:bg-mist-hover"
+        >
+          Cancel
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {MEALS.map(({ type, label, tint }, i) => (
+          <button
+            key={type}
+            type="button"
+            autoFocus={i === 0}
+            disabled={adding}
+            onClick={() => add(type)}
+            className={`btn min-h-16 rounded-3xl px-1 disabled:opacity-60 ${tint}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 lg:gap-12 items-start">
-        <div className="lg:col-span-2 lg:sticky lg:top-24">
-          <div className="aspect-[4/5] overflow-hidden rounded-xl border border-border bg-secondary">
-            <img
-              src={recipeImageUrl(recipe.imageUrl)}
-              alt={recipe.title}
-              className="h-full w-full object-cover"
-              decoding="async"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = recipeImageUrl(undefined);
-              }}
-            />
-          </div>
-        </div>
+type OwnerControlsProps = { recipe: Recipe; onChange: (recipe: Recipe) => void; returnTo: string };
 
-        <div className="lg:col-span-3 space-y-9">
-          <header className="space-y-4">
-            <p className="flex items-center gap-2 text-[11px] tracking-widest uppercase text-muted-foreground">
-              {mealLabel(recipe.mealType)}
-              {recipe.isAiGenerated && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10px] tracking-wide text-foreground border border-border">
-                  <span className="size-1.5 rounded-full bg-accent" aria-hidden /> AI
-                </span>
-              )}
-            </p>
-            <h1 className="font-[var(--font-display)] text-[2rem] sm:text-[2.4rem] font-semibold leading-none tracking-tight">
-              {recipe.title}
-            </h1>
-            <div className="flex flex-wrap gap-2">
-              <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium tabular-nums">
-                {recipe.nutrition.calories} kcal
-              </span>
-              <span className="rounded-full bg-primary-soft px-3 py-1.5 text-xs font-medium tabular-nums">
-                {parseMacro(recipe.nutrition.protein)}g protein
-              </span>
-              <span className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground">
-                {parseMacro(recipe.nutrition.carbs)}g carbs · {parseMacro(recipe.nutrition.fat)}g fat
-              </span>
-            </div>
-          </header>
+/** Sharing and deleting, for recipes the signed-in user created. */
+function OwnerControls({ recipe, onChange, returnTo }: OwnerControlsProps) {
+  const [saving, setSaving] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const { show } = useToast();
+  const navigate = useNavigate();
+  const isPublic = !!recipe.isPublic;
 
-          <div className="space-y-3">
-            {!picking ? (
-              <button
-                onClick={() => setPicking(true)}
-                disabled={adding}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Plus size={16} aria-hidden /> Add to today
-              </button>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {MEAL_TYPES.map((mt) => (
-                  <button
-                    key={mt}
-                    onClick={() => handleAdd(mt)}
-                    disabled={adding}
-                    className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                      addedType === mt
-                        ? "bg-primary border-primary text-primary-foreground"
-                        : "bg-card border-border hover:border-foreground/15 hover:bg-secondary"
-                    }`}
-                  >
-                    {adding ? (
-                      <span className="size-3.5 rounded-full border-2 border-current/20 border-t-current animate-spin" aria-hidden />
-                    ) : addedType === mt ? (
-                      <Check size={14} aria-hidden />
-                    ) : null}
-                    {addedType === mt ? `Added to ${mt}` : mealLabel(mt)}
-                  </button>
-                ))}
-                <button
-                  onClick={() => {
-                    setPicking(false);
-                    setAddedType(null);
-                  }}
-                  className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
-                  aria-label="Cancel adding"
-                >
-                  <X size={14} aria-hidden />
-                </button>
-              </div>
-            )}
-          </div>
+  const share = async (next: boolean) => {
+    setSaving(true);
+    onChange({ ...recipe, isPublic: next });
+    try {
+      await toggleRecipeVisibility(recipe._id, next);
+      show(next ? "Now public. Anyone can find it." : "Now private. Only you can see it.");
+    } catch {
+      onChange(recipe);
+      show("Couldn’t change who can see it. Try again.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-y border-border py-6">
-            {stats.map((s, i) => (
-              <div key={s.label} className={`space-y-1.5 ${i > 0 ? "sm:border-l sm:border-border sm:pl-6" : ""}`}>
-                <p className="text-[10px] tracking-widest uppercase text-muted-foreground">{s.label}</p>
-                <p className="font-[var(--font-display)] text-2xl font-medium tabular-nums leading-none">
-                  {s.value}
-                  <span className="ml-1 font-sans text-xs font-normal text-muted-foreground">{s.unit}</span>
-                </p>
-              </div>
-            ))}
-          </div>
+  const remove = async () => {
+    setAsking(false);
+    setSaving(true);
+    try {
+      await deleteRecipe(recipe._id);
+      show(`${recipe.title} deleted.`);
+      navigate(returnTo, { replace: true });
+    } catch {
+      show("Couldn’t delete that recipe. Try again.", "error");
+      setSaving(false);
+    }
+  };
 
-          <section className="space-y-4">
-            <h2 className="font-[var(--font-display)] text-xl font-medium tracking-tight">Ingredients</h2>
-            <ul className="border-t border-border">
-              {recipe.ingredients.map((ing, i) => (
-                <li key={i} className="flex gap-5 border-b border-border py-3.5">
-                  <span className="w-5 shrink-0 font-[var(--font-display)] text-sm tabular-nums text-muted-foreground">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="text-sm leading-relaxed">{ing}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="space-y-4">
-            <h2 className="font-[var(--font-display)] text-xl font-medium tracking-tight">Instructions</h2>
-            <ol className="border-t border-border">
-              {recipe.steps.map((step, i) => (
-                <li key={i} className="flex gap-5 border-b border-border py-4">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary font-[var(--font-display)] text-sm font-medium tabular-nums">
-                    {i + 1}
-                  </span>
-                  <p className="pt-0.5 text-sm leading-relaxed text-foreground/90">{step}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {recipe.isAiGenerated && recipe.user === userId && (
-            <div className="space-y-4 border-t border-border pt-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 px-4 py-3">
-                <span className="inline-flex items-center gap-2 text-sm font-medium">
-                  {recipe.isPublic ? <Globe size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
-                  {recipe.isPublic ? "Public" : "Private"}
-                  <span className="text-xs font-normal text-muted-foreground">AI recipe visibility</span>
-                </span>
-                <button
-                  onClick={handleToggleVisibility}
-                  disabled={visibilityLoading}
-                  className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {visibilityLoading && (
-                    <span className="size-3.5 rounded-full border-2 border-foreground/20 border-t-foreground animate-spin" aria-hidden />
-                  )}
-                  Make {recipe.isPublic ? "private" : "public"}
-                </button>
-              </div>
-              <button
-                onClick={() => setConfirmDelete(true)}
-                disabled={deleting}
-                className="text-sm text-destructive hover:text-destructive/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {deleting ? "Deleting…" : "Delete recipe"}
-              </button>
-            </div>
-          )}
-        </div>
+  return (
+    <section
+      aria-label="Your recipe"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5 rounded-[30px] bg-[#E6F2D0] py-[18px] pr-5 pl-6"
+    >
+      <div className="flex-[1_1_200px]">
+        <strong className="block font-semibold tracking-[-0.015em]">{isPublic ? "Public" : "Private"}</strong>
+        <span className="text-base text-ink-tab">
+          {isPublic ? "Anyone can find it in Recipes." : "Only you can see it."}
+        </span>
+      </div>
+      <div className="flex items-center gap-3.5">
+        <Switch on={isPublic} label="Public" disabled={saving} onChange={share} />
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setAsking(true)}
+          className="btn btn-light btn-sm text-destructive"
+        >
+          Delete
+        </button>
       </div>
 
-      {confirmDelete && (
-        <ConfirmModal
-          title="Delete recipe?"
-          description={`"${recipe.title}" will be permanently deleted.`}
-          confirmLabel="Delete"
-          onConfirm={handleConfirmDelete}
-          onCancel={() => setConfirmDelete(false)}
-          loading={deleting}
+      {asking && (
+        <ConfirmDialog
+          title={`Delete ${recipe.title}?`}
+          body="This removes your recipe for good. You can’t undo it."
+          action="Delete"
+          onConfirm={remove}
+          onCancel={() => setAsking(false)}
         />
       )}
-    </motion.div>
+    </section>
+  );
+}
+
+/** Numbered steps on a line that turns green as the page scrolls. */
+function Method({ steps }: { steps: string[] }) {
+  const lineRef = useRef<HTMLSpanElement>(null);
+  const still = useReducedMotion();
+  const scaleY = useEntry(lineRef, [0.05, 1]);
+  const line = "absolute top-5 bottom-10 left-[21px] w-[3px] rounded-[2px]";
+
+  return (
+    <section>
+      <h2 className={`mb-5 ${SECTION_TITLE}`}>Method</h2>
+      <div className="relative">
+        <span aria-hidden className={`bg-[#E6EDF5] ${line}`} />
+        <motion.span
+          ref={lineRef}
+          aria-hidden
+          className={`origin-top bg-[#7DB928] ${line}`}
+          style={still ? undefined : { scaleY }}
+        />
+        <ol className="relative flex flex-col gap-[30px]">
+          {steps.map((step, i) => (
+            <li key={i} className="flex gap-5">
+              <span
+                aria-hidden
+                className="grid size-[45px] flex-none place-items-center rounded-full bg-[#E6F2D0] text-[19px] font-semibold"
+              >
+                {i + 1}
+              </span>
+              <p className="max-w-[520px] pt-2 text-[19px]">{step}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function LoadingRecipe() {
+  return (
+    <div role="status" aria-label="Loading recipe" className={COLUMNS}>
+      <div className={`skeleton ${PHOTO}`} />
+      <div className="flex flex-col gap-[22px] pt-9">
+        <div className="skeleton h-10 w-[130px] rounded-[20px]" />
+        <div className="skeleton h-[66px] w-[78%]" />
+        <div className="skeleton h-[104px] rounded-[28px]" />
+        <div className="skeleton h-[54px] w-[190px] rounded-[27px]" />
+        <div className="skeleton h-[210px] rounded-[28px]" />
+      </div>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { Reveal } from "../Reveal";
+import { Switch } from "../Switch";
 
 const DAY = [
   { name: "Egg and tofu bowl", meal: "Breakfast", kcal: 390, image: "/images/bowl.webp", size: "size-[68px]" },
@@ -87,22 +88,7 @@ function ShareCard() {
           Falafel and herb plate
           <span className="block text-base leading-tight font-normal text-ink-muted">{isPublic ? "Public" : "Private"}</span>
         </strong>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isPublic}
-          aria-label="Make public"
-          onClick={() => setIsPublic((v) => !v)}
-          className={`h-11 w-[68px] flex-none cursor-pointer rounded-[22px] p-[5px] transition-colors duration-300 ease-[ease] ${
-            isPublic ? "bg-leaf" : "bg-[#8A9A90]"
-          }`}
-        >
-          <span
-            className={`block size-[34px] rounded-full bg-white transition-transform duration-[350ms] ease-[cubic-bezier(.3,.9,.3,1)] ${
-              isPublic ? "translate-x-6" : ""
-            }`}
-          />
-        </button>
+        <Switch on={isPublic} label="Make public" onChange={setIsPublic} />
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useLayoutEffect } from "react";
-import { Routes, Route, Navigate, useLocation, useNavigationType } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { AuthGuard, GuestGuard } from "./auth/AuthGuard";
 import { Spinner } from "./components/Spinner";
+import { useScrollPosition } from "./hooks/useScrollPosition";
 
 const LandingPage = lazy(() => import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })));
 const AuthPage = lazy(() => import("./pages/AuthPage").then((m) => ({ default: m.AuthPage })));
@@ -21,17 +22,8 @@ function PageFallback() {
   );
 }
 
-// Open each new page at the top. Back and forward keep the browser's own position.
-function useScrollToTop() {
-  const { pathname } = useLocation();
-  const type = useNavigationType();
-  useLayoutEffect(() => {
-    if (type !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
-  }, [pathname, type]);
-}
-
 export default function App() {
-  useScrollToTop();
+  useScrollPosition();
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
