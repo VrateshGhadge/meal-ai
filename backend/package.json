@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "pretest": "node -e \"require('mongodb-memory-server-core').MongoBinary.getPath()\"",
+    "test": "node --test \"test/*.test.js\"",
     "start": "node src/index.js"
   },
   "keywords": [],
@@ -21,5 +22,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.1.1",
     "zod": "^4.3.4"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^12.1.0"
   }
 }

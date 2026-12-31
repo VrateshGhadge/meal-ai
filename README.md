@@ -48,14 +48,14 @@ Clone the repo:
 
 ```bash
 git clone https://github.com/VrateshGhadge/meal-ai.git
-cd meal-planner
+cd meal-ai
 ```
 
 Install backend dependencies:
 
 ```bash
 cd backend
-pnpm install
+npm install
 ```
 
 Install frontend dependencies:
@@ -88,7 +88,7 @@ Run the backend:
 
 ```bash
 cd backend
-pnpm start
+npm start
 ```
 
 Run the frontend (in a separate terminal):
@@ -98,13 +98,23 @@ cd frontend
 pnpm dev
 ```
 
-The app will be available at `http://localhost:5173`.
+The app will be available at `http://localhost:8443`.
+
+### Tests
+
+```bash
+cd backend
+npm test
+```
+
+The tests use a temporary in-memory database and fake AI replies, so they never touch your real data or your OpenRouter quota. The first run downloads MongoDB, which takes a little longer.
 
 ## Project Structure
 
 ```
-meal-planner/
+meal-ai/
 ├── backend/
+│   ├── test/                # Automated tests
 │   └── src/
 │       ├── config/          # DB connection
 │       ├── controllers/     # Route logic (auth, recipes, meal plans, AI)
