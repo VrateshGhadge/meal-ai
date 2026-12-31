@@ -4,6 +4,10 @@
   --font-sans: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
 
+  /* Where the phone and one-column layouts end: 761px and 1001px */
+  --breakpoint-tablet: 47.5625rem;
+  --breakpoint-desktop: 62.5625rem;
+
   /* Text and surfaces */
   --color-ink: #14271f;
   --color-ink-hover: #29473a;
@@ -30,6 +34,7 @@
   --animate-bob: bob 0.7s ease-in-out infinite alternate;
   --animate-leaf: leaf 3.4s ease-in-out infinite alternate;
   --animate-steam: steam 1.8s ease-in-out infinite;
+  --animate-loading: loading 1s ease-in-out infinite alternate;
 
   /* Old names, used by pages that aren't redesigned yet */
   --color-background: #ffffff;
@@ -123,6 +128,45 @@ body {
   .btn-light:hover {
     background: var(--color-ice);
   }
+  .btn-soft {
+    background: var(--color-mist);
+  }
+  .btn-soft:hover {
+    background: var(--color-mist-hover);
+  }
+  .btn-red {
+    background: #b3372b;
+    color: #ffffff;
+  }
+  .btn-red:hover {
+    background: #8f2a20;
+  }
+  .btn-lg {
+    min-height: 54px;
+    padding: 0 28px;
+    border-radius: 27px;
+    gap: 10px;
+    font-size: 18px;
+  }
+  .btn-sm {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    font-size: 16px;
+  }
+  .stroke-icon {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* A grey block that stands in for content while it loads */
+  .skeleton {
+    border-radius: 18px;
+    background: #dde7f1;
+    animation: var(--animate-loading);
+  }
   .link {
     text-underline-offset: 6px;
   }
@@ -146,6 +190,10 @@ body {
 /* Clouds */
 @keyframes drift {
   to { transform: translateX(70px); }
+}
+/* Placeholders while something loads */
+@keyframes loading {
+  to { opacity: 0.45; }
 }
 /* The bowl buddy's own movements */
 @keyframes blink {

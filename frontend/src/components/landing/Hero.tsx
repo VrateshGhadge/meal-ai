@@ -187,10 +187,10 @@ export function Hero() {
             MealAI plans your three meals, counts what’s in them, and writes recipes from what you already have.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-1.5">
-            <Link to="/login" className="btn btn-dark min-h-[54px] rounded-[27px] px-7 text-lg">
+            <Link to="/login" className="btn btn-dark btn-lg">
               Plan my day
             </Link>
-            <a href="#features" className="btn btn-light min-h-[54px] rounded-[27px] px-7 text-lg">
+            <a href="#features" className="btn btn-light btn-lg">
               See how it works
             </a>
           </div>

@@ -35,7 +35,7 @@ export function Closing() {
         <h2 className="text-[clamp(38px,5vw,70px)] leading-[1.02] font-medium tracking-[-0.05em] text-balance">
           Your plate is still empty.
         </h2>
-        <Link to="/login" className="btn btn-light min-h-[54px] rounded-[27px] px-7 text-lg">
+        <Link to="/login" className="btn btn-light btn-lg">
           Plan my day
         </Link>
       </div>

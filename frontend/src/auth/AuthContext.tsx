@@ -8,6 +8,8 @@ type AuthState = {
   token: string | null;
   userId: string | null;
   user: User | null;
+  /** True after the user chose to log out, so they land on the home page instead of the sign-in page. */
+  loggedOut: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -28,6 +30,7 @@ function userIdFromToken(token: string | null): string | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(savedToken);
   const [user, setUser] = useState<User | null>(savedUser);
+  const [loggedOut, setLoggedOut] = useState(false);
 
   const startSession = useCallback(async (path: string, body: object) => {
     const { data } = await apiRequest<{ data: { token: string; user: User } }>(path, {
@@ -38,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     saveSession(data.token, data.user);
     setToken(data.token);
     setUser(data.user);
+    setLoggedOut(false);
   }, []);
 
   const login = useCallback(
@@ -56,10 +60,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(PROMPT_DRAFT_KEY);
     setToken(null);
     setUser(null);
+    setLoggedOut(true);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, userId: userIdFromToken(token), user, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ token, userId: userIdFromToken(token), user, loggedOut, login, register, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

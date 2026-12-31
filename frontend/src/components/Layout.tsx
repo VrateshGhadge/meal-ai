@@ -3,9 +3,9 @@ import { Navbar } from "./Navbar";
 
 export function Layout() {
   return (
-    <div className="min-h-full flex flex-col bg-background text-foreground selection:bg-primary/15 selection:text-primary">
+    <div className="min-h-screen overflow-x-clip pt-3">
       <Navbar />
-      <main className="flex-1 flex flex-col w-full max-w-[1160px] mx-auto px-5 sm:px-8 py-10 sm:py-14">
+      <main className="mx-auto max-w-[1360px] px-[clamp(12px,2.5vw,32px)] pt-[18px] pb-[90px]">
         <Outlet />
       </main>
     </div>

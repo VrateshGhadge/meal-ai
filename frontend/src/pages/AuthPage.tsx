@@ -160,7 +160,7 @@ export function AuthPage() {
             <button
               type="submit"
               disabled={busy}
-              className="btn btn-dark mt-1 min-h-[54px] w-full rounded-[27px] px-7 text-lg"
+              className="btn btn-dark btn-lg mt-1 w-full"
             >
               {busy ? (creating ? "Creating account" : "Signing in") : creating ? "Create account" : "Sign in"}
             </button>

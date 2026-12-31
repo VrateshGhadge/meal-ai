@@ -1,183 +1,118 @@
-import { useState, useEffect } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { Menu, X, User, LogOut } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
-import { Logo } from "./Logo";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `relative inline-flex items-center py-1 text-[13px] tracking-wide transition-colors ${
-    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-  }`;
+const LINKS = [
+  { label: "Today", to: "/today", paths: ["/today"] },
+  { label: "Recipes", to: "/library", paths: ["/library", "/recipes"] },
+  { label: "Create", to: "/create", paths: ["/create"] },
+];
 
 export function Navbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const { logout } = useAuth();
-  const navigate = useNavigate();
+  const [open, setOpen] = useState<"account" | "menu" | null>(null);
+  const { user, logout } = useAuth();
+  const { pathname } = useLocation();
+  const close = () => setOpen(null);
+  const toggle = (name: "account" | "menu") => setOpen((current) => (current === name ? null : name));
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMobileOpen(false);
-        setUserMenuOpen(false);
-      }
-    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
+  const links = (className: string) =>
+    LINKS.map((link) => {
+      const current = link.paths.some((path) => pathname.startsWith(path));
+      return (
+        <Link
+          key={link.to}
+          to={link.to}
+          onClick={close}
+          aria-current={current ? "page" : undefined}
+          className={`btn hover:bg-mist-hover ${current ? "bg-mist" : ""} ${className}`}
+        >
+          {link.label}
+        </Link>
+      );
+    });
 
   return (
-    <header className="sticky top-0 z-40 bg-background border-b border-border">
-      <div className="max-w-[1160px] mx-auto px-5 sm:px-8 h-[3.75rem] flex items-center justify-between gap-6">
-        <div className="flex items-center gap-10">
-          <NavLink to="/today" aria-label="MealAI home" className="inline-flex items-center text-foreground">
-            <Logo size={22} className="text-foreground" />
-          </NavLink>
-          <nav className="hidden sm:flex items-center gap-7">
-            <NavLink to="/today" className={linkClass}>
-              {({ isActive }) => (
-                <span className="relative">
-                  Today
-                  {isActive && <span className="absolute -bottom-1 left-0 right-0 h-px bg-foreground" />}
-                </span>
-              )}
-            </NavLink>
-            <NavLink to="/library" className={linkClass}>
-              {({ isActive }) => (
-                <span className="relative">
-                  Recipes
-                  {isActive && <span className="absolute -bottom-1 left-0 right-0 h-px bg-foreground" />}
-                </span>
-              )}
-            </NavLink>
-            <NavLink to="/create" className={linkClass}>
-              {({ isActive }) => (
-                <span className="relative">
-                  Create
-                  {isActive && <span className="absolute -bottom-1 left-0 right-0 h-px bg-foreground" />}
-                </span>
-              )}
-            </NavLink>
-          </nav>
-        </div>
+    <div className="sticky top-3 z-20 mx-[clamp(12px,2.5vw,32px)]">
+      {open && (
+        <button
+          type="button"
+          aria-label="Close menu"
+          tabIndex={-1}
+          onClick={close}
+          className="fixed inset-0 cursor-default"
+        />
+      )}
+      <header className="relative mx-auto flex h-16 max-w-[1296px] items-center justify-between gap-5 rounded-[32px] bg-white pr-2.5 pl-5 shadow-[0_10px_34px_-16px_rgba(32,52,92,0.4)]">
+        <Link to="/today" onClick={close} aria-label="MealAI, go to Today" className="flex-none">
+          <img src="/logo.svg" alt="" className="h-9 w-[145px]" />
+        </Link>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex sm:hidden size-11 min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-          >
-            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
+        <nav aria-label="Main" className="hidden gap-1 text-base tablet:flex">
+          {links("min-h-11 rounded-[22px] px-[18px]")}
+        </nav>
 
-          <div className="relative hidden sm:block">
+        <button
+          type="button"
+          onClick={() => toggle("account")}
+          aria-expanded={open === "account"}
+          aria-label="Account menu"
+          className="btn btn-soft hidden h-11 min-w-0 gap-2 rounded-[22px] pr-3.5 pl-1.5 text-base tablet:flex"
+        >
+          <span aria-hidden className="grid size-8 flex-none place-items-center rounded-full bg-[#FBE3CD] uppercase">
+            {user?.username[0] ?? "A"}
+          </span>
+          <span className="max-w-40 truncate">{user?.username ?? "Account"}</span>
+          <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className="stroke-icon flex-none">
+            <path d="M3 5l4 4 4-4" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggle("menu")}
+          aria-expanded={open === "menu"}
+          aria-label="Menu"
+          className="btn btn-soft size-11 rounded-full tablet:hidden"
+        >
+          <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" className="stroke-icon">
+            <path d={open === "menu" ? "M5 5l10 10M15 5L5 15" : "M3 7h14M3 13h14"} />
+          </svg>
+        </button>
+
+        {open === "account" && (
+          <div className="absolute top-[74px] right-0 hidden w-[230px] animate-pop flex-col gap-1 rounded-[26px] bg-white p-2.5 shadow-[0_24px_60px_-20px_rgba(32,52,92,0.45)] tablet:flex">
+            <p className="px-3.5 py-2.5 text-base break-words text-ink-muted">
+              Signed in{user && " as "}
+              {user && <strong className="font-semibold text-ink">{user.username}</strong>}
+            </p>
             <button
-              onClick={() => setUserMenuOpen((v) => !v)}
-              className="flex size-11 min-h-11 min-w-11 items-center justify-center rounded-full bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="Account menu"
-              aria-expanded={userMenuOpen}
-              aria-haspopup="menu"
-              aria-controls="user-menu"
+              type="button"
+              onClick={logout}
+              className="btn btn-soft min-h-[46px] justify-start rounded-[18px] px-3.5"
             >
-              <User size={15} />
+              Log out
             </button>
-            <AnimatePresence>
-              {userMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  id="user-menu"
-                  role="menu"
-                  className="absolute right-0 top-full mt-3 w-56 overflow-hidden rounded-xl border border-border bg-card shadow-elevated z-40"
-                >
-                  <div className="px-4 py-3 border-b border-border">
-                    <p className="text-xs font-medium tracking-wide text-muted-foreground">Account</p>
-                    <p className="text-sm font-medium text-foreground mt-1">Signed in</p>
-                  </div>
-                  <div className="p-1.5">
-                    <button
-                      role="menuitem"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        handleLogout();
-                      }}
-                      className="w-full inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
-                    >
-                      <LogOut size={14} />
-                      Log out
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-            {userMenuOpen && (
-              <button
-                aria-hidden
-                tabIndex={-1}
-                className="fixed inset-0 z-30"
-                onClick={() => setUserMenuOpen(false)}
-              />
-            )}
           </div>
-        </div>
-      </div>
+        )}
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.nav
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="sm:hidden border-t border-border bg-background px-5 py-4"
-          >
-            <div className="space-y-1">
-              <NavLink
-                to="/today"
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] transition-colors ${isActive ? "bg-secondary text-foreground font-medium" : "text-muted-foreground"}`
-                }
-              >
-                Today
-              </NavLink>
-              <NavLink
-                to="/library"
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] transition-colors ${isActive ? "bg-secondary text-foreground font-medium" : "text-muted-foreground"}`
-                }
-              >
-                Recipes
-              </NavLink>
-              <NavLink
-                to="/create"
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between rounded-xl px-4 py-3.5 text-[15px] transition-colors ${isActive ? "bg-secondary text-foreground font-medium" : "text-muted-foreground"}`
-                }
-              >
-                Create
-              </NavLink>
-              <button
-                onClick={handleLogout}
-                className="w-full text-left rounded-xl px-4 py-3.5 text-[15px] text-muted-foreground hover:text-foreground transition-colors"
-              >
+        {open === "menu" && (
+          <div className="absolute inset-x-0 top-[74px] flex animate-pop flex-col gap-1 rounded-[32px] bg-white p-3 shadow-[0_24px_60px_-16px_rgba(32,52,92,0.5)] tablet:hidden">
+            {links("min-h-[60px] justify-start rounded-[22px] px-5 text-2xl leading-normal tracking-[-0.03em]")}
+            <div className="flex items-center justify-between gap-3 pt-3.5 pr-2 pb-1 pl-5">
+              <span className="min-w-0 truncate text-ink-muted">{user?.username ?? "Signed in"}</span>
+              <button type="button" onClick={logout} className="btn btn-soft min-h-[46px] flex-none rounded-[23px] px-5">
                 Log out
               </button>
             </div>
-          </motion.nav>
+          </div>
         )}
-      </AnimatePresence>
-    </header>
+      </header>
+    </div>
   );
 }

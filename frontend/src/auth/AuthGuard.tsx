@@ -3,8 +3,8 @@ import { useAuth } from "./AuthContext";
 import type { ReactNode } from "react";
 
 export function AuthGuard({ children }: { children: ReactNode }) {
-  const { token } = useAuth();
-  if (!token) return <Navigate to="/login" replace />;
+  const { token, loggedOut } = useAuth();
+  if (!token) return <Navigate to={loggedOut ? "/" : "/login"} replace />;
   return <>{children}</>;
 }
 

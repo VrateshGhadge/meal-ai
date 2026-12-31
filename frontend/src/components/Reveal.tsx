@@ -14,24 +14,27 @@ export function useEntry(ref: RefObject<HTMLElement | null>, range: [number, num
 }
 
 type RevealProps = {
-  as?: "div" | "article" | "h2";
+  as?: "div" | "article" | "section" | "h2";
   range?: [number, number];
+  /** A smaller movement, for the pages people use every day. */
+  gentle?: boolean;
   id?: string;
   className?: string;
+  "aria-label"?: string;
   children: ReactNode;
 };
 
 /** Slides, scales and fades its content in as the page scrolls to it. */
-export function Reveal({ as = "div", range = [0, 0.8], id, className, children }: RevealProps) {
+export function Reveal({ as = "div", gentle, range = [0, gentle ? 0.85 : 0.8], children, ...rest }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
   const shown = useEntry(ref, range);
   const opacity = useTransform(shown, [0, 1], [0.15, 1]);
-  const y = useTransform(shown, [0, 1], [64, 0]);
-  const scale = useTransform(shown, [0, 1], [0.96, 1]);
+  const y = useTransform(shown, [0, 1], [gentle ? 54 : 64, 0]);
+  const scale = useTransform(shown, [0, 1], [gentle ? 0.97 : 0.96, 1]);
   const Tag = motion[as] as typeof motion.div;
   return (
-    <Tag ref={ref} id={id} className={className} style={still ? undefined : { opacity, y, scale }}>
+    <Tag ref={ref} {...rest} style={still ? undefined : { opacity, y, scale }}>
       {children}
     </Tag>
   );
