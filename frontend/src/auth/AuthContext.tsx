@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
 import { apiRequest } from "../api/client";
+import { clearSession, savedToken, savedUser, saveSession } from "./session";
 import type { User } from "../lib/types";
 import { PROMPT_DRAFT_KEY } from "../lib/format";
 
@@ -14,7 +15,7 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-// Read the user's ID from the login token, because `user` is empty after a page refresh.
+// Read the user's ID from the login token. `user` can be missing for people who signed in before it was saved.
 function userIdFromToken(token: string | null): string | null {
   try {
     const payload = token!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -25,37 +26,33 @@ function userIdFromToken(token: string | null): string | null {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem("token"));
-  const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(savedToken);
+  const [user, setUser] = useState<User | null>(savedUser);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await apiRequest<{ data: { token: string; user: User } }>("/auth/signin", {
+  const startSession = useCallback(async (path: string, body: object) => {
+    const { data } = await apiRequest<{ data: { token: string; user: User } }>(path, {
       method: "POST",
-      body: { email, password },
+      body,
       auth: false,
     });
-    const t = data.data?.token;
-    if (!t) throw new Error("Sign in failed");
-    localStorage.setItem("token", t);
-    setToken(t);
-    if (data.data.user) setUser(data.data.user);
+    saveSession(data.token, data.user);
+    setToken(data.token);
+    setUser(data.user);
   }, []);
 
-  const register = useCallback(async (username: string, email: string, password: string) => {
-    const data = await apiRequest<{ data: { token: string; user: User } }>("/auth/signup", {
-      method: "POST",
-      body: { username, email, password },
-      auth: false,
-    });
-    const t = data.data?.token;
-    if (!t) throw new Error("Sign up failed");
-    localStorage.setItem("token", t);
-    setToken(t);
-    if (data.data.user) setUser(data.data.user);
-  }, []);
+  const login = useCallback(
+    (email: string, password: string) => startSession("/auth/signin", { email, password }),
+    [startSession],
+  );
+
+  const register = useCallback(
+    (username: string, email: string, password: string) =>
+      startSession("/auth/signup", { username, email, password }),
+    [startSession],
+  );
 
   const logout = useCallback(() => {
-    localStorage.removeItem("token");
+    clearSession();
     sessionStorage.removeItem(PROMPT_DRAFT_KEY);
     setToken(null);
     setUser(null);

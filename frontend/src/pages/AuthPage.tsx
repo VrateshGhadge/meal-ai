@@ -1,157 +1,210 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
-import { motion } from "motion/react";
-import { fadeUp } from "../lib/format";
-import { Logo } from "../components/Logo";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { BowlBuddy, useWatchPointer, type Mood } from "../components/BowlBuddy";
+import { Hills, Sky } from "../components/Sky";
+import { useToast } from "../hooks/useToast";
+
+type Field = "username" | "email" | "password";
+type FieldErrors = Partial<Record<Field, string>>;
+
+const EMAIL_MESSAGE = "Enter your email address.";
+const SHORT_USERNAME = "Use at least 3 characters.";
+const SHORT_PASSWORD = "Use at least 6 characters.";
+
+function findErrors(values: Record<Field, string>, creating: boolean): FieldErrors {
+  const errors: FieldErrors = {};
+  if (creating) {
+    const username = values.username.trim();
+    if (!username) errors.username = "Pick a username.";
+    else if (username.length < 3) errors.username = SHORT_USERNAME;
+  }
+  if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) errors.email = EMAIL_MESSAGE;
+  if (!values.password) errors.password = creating ? "Choose a password." : "Enter your password.";
+  else if (creating && values.password.length < 6) errors.password = SHORT_PASSWORD;
+  return errors;
+}
+
+/** Matches a refused request to the field that caused it, if there is one. */
+function fieldErrorsFrom(err: unknown): FieldErrors {
+  if (!(err instanceof ApiError)) return {};
+  if (err.status === 401) return { password: "Email or password is incorrect. Try again." };
+  if (err.status === 409) {
+    return /username/i.test(err.message)
+      ? { username: "That username is taken. Try another." }
+      : { email: "This email already has an account. Sign in instead." };
+  }
+  if (err.status === 400) {
+    if (/email/i.test(err.message)) return { email: EMAIL_MESSAGE };
+    if (/username/i.test(err.message)) return { username: SHORT_USERNAME };
+    if (/password/i.test(err.message)) return { password: SHORT_PASSWORD };
+  }
+  return {};
+}
 
 export function AuthPage() {
-  const [isLogin, setIsLogin] = useState(true);
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [values, setValues] = useState({ username: "", email: "", password: "" });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [focused, setFocused] = useState<Field | null>(null);
+  const [busy, setBusy] = useState(false);
   const { login, register } = useAuth();
-  const navigate = useNavigate();
+  const { show } = useToast();
+  const pageRef = useWatchPointer<HTMLDivElement>();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const hasErrors = Object.values(errors).some(Boolean);
+  const mood: Mood = busy ? "cooking" : focused === "password" ? "shy" : hasErrors ? "sad" : "happy";
+
+  const switchTo = (next: boolean) => {
+    setCreating(next);
+    setErrors({});
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    if (!email || !password || (!isLogin && !username)) {
-      setError("Please fill in all fields");
-      return;
-    }
-    setLoading(true);
+    if (busy) return;
+    const found = findErrors(values, creating);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setBusy(true);
     try {
-      if (isLogin) await login(email, password);
-      else await register(username, email, password);
-      navigate("/today");
+      const email = values.email.trim();
+      if (creating) await register(values.username.trim(), email, values.password);
+      else await login(email, values.password);
+      // GuestGuard sends signed-in users on to Today.
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
-      setLoading(false);
+      const refused = fieldErrorsFrom(err);
+      setErrors(refused);
+      if (!Object.keys(refused).length) {
+        show(err instanceof Error ? err.message : "Something went wrong. Please try again.", "error");
+      }
+      setBusy(false);
     }
   };
 
+  const field = (name: Field) => ({
+    name,
+    value: values[name],
+    error: errors[name],
+    onChange: (value: string) => {
+      setValues((v) => ({ ...v, [name]: value }));
+      setErrors((current) => ({ ...current, [name]: undefined }));
+    },
+    onFocus: () => setFocused(name),
+    onBlur: () => setFocused(null),
+  });
+
   return (
-    <div className="min-h-screen flex bg-background">
-      <motion.div {...fadeUp} className="flex-1 flex flex-col justify-center px-6 sm:px-10 lg:px-16 xl:px-24 py-10">
-        <div className="max-w-[380px] w-full mx-auto space-y-8">
-          <div className="space-y-3">
-            <Logo size={26} className="text-foreground" />
-            <div className="space-y-1">
-              <h1 className="font-[var(--font-display)] text-[1.55rem] font-medium tracking-tight leading-tight">
-                {isLogin ? "Welcome back" : "Create your account"}
-              </h1>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {isLogin ? "Sign in to continue planning your meals." : "Start planning your meals in minutes."}
-              </p>
-            </div>
+    <div ref={pageRef} className="relative flex min-h-screen flex-col overflow-hidden">
+      <Sky time="morning" shown={!creating} />
+      <Sky time="day" shown={creating} />
+      <Hills time="morning" shown={!creating} className="h-[360px]" />
+      <Hills time="day" shown={creating} className="h-[360px]" />
+
+      <header className="relative mx-auto w-full max-w-[1296px] px-6 pt-[22px]">
+        <Link to="/" aria-label="MealAI home" className="inline-flex">
+          <img src="/logo.svg" alt="" className="h-10 w-[161px]" />
+        </Link>
+      </header>
+
+      <main className="relative flex flex-1 flex-col items-center justify-center px-4 pt-5 pb-[72px]">
+        <div className="-mb-[26px] w-[168px] animate-climb">
+          <BowlBuddy mood={mood} />
+        </div>
+
+        <div className="relative w-[min(440px,100%)] rounded-[40px] bg-white px-3 pt-3 pb-[26px] shadow-[0_40px_90px_-34px_rgba(32,52,92,0.55)]">
+          <div
+            role="group"
+            aria-label="Sign in or create an account"
+            className="relative grid grid-cols-2 rounded-[30px] bg-mist p-1"
+          >
+            <span
+              aria-hidden
+              className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-[26px] bg-ink transition-transform duration-[450ms] ease-[cubic-bezier(.3,.9,.3,1)] ${
+                creating ? "translate-x-full" : ""
+              }`}
+            />
+            {[false, true].map((option) => (
+              <button
+                key={String(option)}
+                type="button"
+                aria-pressed={creating === option}
+                onClick={() => switchTo(option)}
+                className={`relative min-h-[50px] cursor-pointer rounded-[26px] px-1.5 py-px font-medium transition-colors duration-300 ease-[ease] ${
+                  creating === option ? "text-white" : "text-ink-tab"
+                }`}
+              >
+                {option ? "Create account" : "Sign in"}
+              </button>
+            ))}
           </div>
 
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="space-y-4">
-              {!isLogin && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium tracking-wide text-foreground" htmlFor="username">
-                    Username
-                  </label>
-                  <input
-                    id="username"
-                    type="text"
-                    autoComplete="username"
-                    placeholder="johndoe"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    aria-invalid={!!error}
-                    aria-describedby={error ? "auth-error" : undefined}
-                    className="w-full rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
-                  />
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium tracking-wide text-foreground" htmlFor="email">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="john@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  aria-invalid={!!error}
-                  aria-describedby={error ? "auth-error" : undefined}
-                  className="w-full rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium tracking-wide text-foreground" htmlFor="password">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  autoComplete={isLogin ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-invalid={!!error}
-                  aria-describedby={error ? "auth-error" : undefined}
-                  className="w-full rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
-                />
-              </div>
-            </div>
-
-            {error && (
-              <div id="auth-error" role="alert" aria-live="assertive" className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {error}
+          <form noValidate onSubmit={submit} className="flex flex-col gap-[18px] px-[18px] pt-[26px]">
+            <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.04em]">
+              {creating ? "Pull up a chair" : "Welcome back"}
+            </h1>
+            {creating && (
+              <div className="animate-pop">
+                <TextField label="Username" type="text" autoComplete="username" {...field("username")} />
               </div>
             )}
-
+            <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
+            <TextField
+              label="Password"
+              type="password"
+              autoComplete={creating ? "new-password" : "current-password"}
+              {...field("password")}
+            />
             <button
               type="submit"
-              disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={busy}
+              className="btn btn-dark mt-1 min-h-[54px] w-full rounded-[27px] px-7 text-lg"
             >
-              {loading ? (
-                <span className="size-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-              ) : isLogin ? (
-                "Sign In"
-              ) : (
-                "Create Account"
-              )}
-              {!loading && <ArrowRight size={16} />}
+              {busy ? (creating ? "Creating account" : "Signing in") : creating ? "Create account" : "Sign in"}
             </button>
           </form>
-
-          <div className="text-center border-t border-border pt-6">
-            <button
-              onClick={() => {
-                setIsLogin(!isLogin);
-                setError("");
-              }}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
-            </button>
-          </div>
         </div>
-      </motion.div>
+      </main>
+    </div>
+  );
+}
 
-      <div className="hidden lg:flex lg:flex-1 relative bg-secondary overflow-hidden">
-        <img src="/assets/fdef8.png" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-foreground/55 via-foreground/10 to-transparent" />
-        <div className="relative mt-auto p-10 max-w-lg">
-          <p className="font-[var(--font-display)] text-2xl font-medium leading-tight tracking-tight text-primary-foreground">
-            Plan beautifully. Eat well. Let the assistant handle the rest.
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-primary-foreground/80">
-            MealAI brings your recipes, daily plan, and nutrition together — with an AI assistant that feels like part of the kitchen.
-          </p>
-        </div>
-      </div>
+type TextFieldProps = {
+  label: string;
+  name: string;
+  type: string;
+  autoComplete: string;
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+};
+
+function TextField({ label, name, error, onChange, ...input }: TextFieldProps) {
+  return (
+    <div className="flex flex-col gap-[7px]">
+      <label htmlFor={name} className="text-base font-medium">
+        {label}
+      </label>
+      <input
+        id={name}
+        name={name}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${name}-error` : undefined}
+        className={`h-[54px] w-full rounded-[20px] border-2 bg-mist px-[18px] ${
+          error ? "border-[#B3372B]" : "border-transparent"
+        }`}
+        {...input}
+      />
+      {error && (
+        <p id={`${name}-error`} role="alert" className="animate-pop text-base leading-[1.35] text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

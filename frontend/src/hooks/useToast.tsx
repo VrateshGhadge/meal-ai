@@ -1,56 +1,98 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 
-type Toast = { id: number; message: string; type?: "success" | "error" | "info" };
+type ToastType = "success" | "error";
+type ToastLink = { label: string; to: string };
+type Toast = { id: number; message: string; type: ToastType; link?: ToastLink };
 type ToastContextValue = {
-  toasts: Toast[];
-  show: (message: string, type?: Toast["type"]) => void;
-  dismiss: (id: number) => void;
+  show: (message: string, type?: ToastType, link?: ToastLink) => void;
+};
+
+const SHOWN_FOR_MS = 5200;
+const LOOKS = {
+  success: { badge: "bg-[#A9D545]", icon: "M3.5 8.5l3 3 6-7" },
+  error: { badge: "bg-[#FFB08F]", icon: "M8 3.5v5.5M8 12.4v.1" },
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 let nextId = 1;
 
+/** Shows one short message at a time at the bottom of the screen. */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const close = () => setToast(null);
 
-  const dismiss = useCallback((id: number) => {
-    setToasts((t) => t.filter((x) => x.id !== id));
+  const show = useCallback((message: string, type: ToastType = "success", link?: ToastLink) => {
+    setToast({ id: nextId++, message, type, link });
   }, []);
 
-  const show = useCallback(
-    (message: string, type: Toast["type"] = "info") => {
-      const id = nextId++;
-      setToasts((t) => [...t, { id, message, type }]);
-      setTimeout(() => dismiss(id), 3200);
-    },
-    [dismiss],
-  );
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(close, SHOWN_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const value = useMemo(() => ({ show }), [show]);
 
   return (
-    <ToastContext.Provider value={{ toasts, show, dismiss }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
-        className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-[min(92vw,380px)]"
         role="status"
         aria-live="polite"
-        aria-atomic="true"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
       >
-        {toasts.map((t) => (
+        {toast && (
           <div
-            key={t.id}
-            className={`pointer-events-auto rounded-xl border px-4 py-3 text-sm font-medium shadow-elevated ${
-              t.type === "error"
-                ? "bg-card border-destructive/20 text-destructive"
-                : t.type === "success"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card border-border text-foreground"
-            }`}
+            key={toast.id}
+            className="pointer-events-auto flex max-w-[560px] animate-pop items-center gap-3 rounded-[30px] bg-ink py-2 pr-2 pl-3.5 text-white shadow-[0_24px_50px_-18px_rgba(20,39,31,0.7)]"
           >
-            {t.message}
+            <span
+              aria-hidden
+              className={`grid size-7 flex-none place-items-center rounded-full text-ink ${LOOKS[toast.type].badge}`}
+            >
+              <Icon path={LOOKS[toast.type].icon} strokeWidth={2.4} />
+            </span>
+            <span className="min-w-0 py-1.5 leading-[1.35]">{toast.message}</span>
+            {toast.link && (
+              <Link
+                to={toast.link.to}
+                onClick={close}
+                className="link inline-flex min-h-11 flex-none items-center font-semibold text-[#C6EB7A]"
+              >
+                {toast.link.label}
+              </Link>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={close}
+              className="btn grid size-11 flex-none place-items-center rounded-full"
+            >
+              <Icon path="M4 4l8 8M12 4l-8 8" strokeWidth={2} />
+            </button>
           </div>
-        ))}
+        )}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+function Icon({ path, strokeWidth }: { path: string; strokeWidth: number }) {
+  return (
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
   );
 }
 

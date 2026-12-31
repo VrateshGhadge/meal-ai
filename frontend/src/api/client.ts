@@ -1,3 +1,5 @@
+import { clearSession, savedToken } from "../auth/session";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
 
 export class ApiError extends Error {
@@ -23,19 +25,24 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
   };
 
   if (auth) {
-    const token = localStorage.getItem("token");
+    const token = savedToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("Couldn’t reach MealAI. Try again.", 0);
+  }
 
   if (response.status === 401 && auth) {
-    localStorage.removeItem("token");
-    window.location.href = "/";
+    clearSession();
+    window.location.href = "/login";
   }
 
   const data = await response.json().catch(() => ({}));
