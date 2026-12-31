@@ -2,7 +2,6 @@
 
 @theme inline {
   --font-sans: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
 
   /* Where the phone and one-column layouts end: 761px and 1001px */
   --breakpoint-tablet: 47.5625rem;
@@ -18,6 +17,7 @@
   --color-ice: #eef4fb;
   --color-line: #e8edf1;
   --color-leaf: #5e9a22;
+  --color-destructive: #a33125;
 
   /* Each meal has a pale tint and a stronger dot */
   --color-breakfast: #fcebdc;
@@ -35,40 +35,6 @@
   --animate-leaf: leaf 3.4s ease-in-out infinite alternate;
   --animate-steam: steam 1.8s ease-in-out infinite;
   --animate-loading: loading 1s ease-in-out infinite alternate;
-
-  /* Old names, used by pages that aren't redesigned yet */
-  --color-background: #ffffff;
-  --color-foreground: #14271f;
-  --color-card: #ffffff;
-  --color-card-foreground: #14271f;
-  --color-primary: #14271f;
-  --color-primary-foreground: #ffffff;
-  --color-primary-soft: #e6f2d0;
-  --color-secondary: #f1f5fa;
-  --color-secondary-foreground: #14271f;
-  --color-muted: #e8edf1;
-  --color-muted-foreground: #50625a;
-  --color-border: #e8edf1;
-  --color-accent: #f2a065;
-  --color-accent-foreground: #14271f;
-  --color-destructive: #a33125;
-  --color-destructive-foreground: #ffffff;
-
-  --text-micro: 0.6875rem;
-  --text-micro--line-height: 1.2;
-  --text-micro--letter-spacing: 0.14em;
-
-  --spacing-nav: 3.75rem;
-
-  --radius-sm: 0.125rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
-  --radius-2xl: 1rem;
-
-  --shadow-subtle: 0 1px 3px 0 rgb(20 20 19 / 0.06), 0 1px 2px -1px rgb(20 20 19 / 0.06);
-  --shadow-card: 0 4px 16px -4px rgb(20 20 19 / 0.08), 0 2px 8px -4px rgb(20 20 19 / 0.06);
-  --shadow-elevated: 0 12px 32px -8px rgb(20 20 19 / 0.14), 0 4px 12px -4px rgb(20 20 19 / 0.08);
 }
 
 @layer base {
