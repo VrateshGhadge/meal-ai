@@ -38,7 +38,8 @@ async function registerUser(req, res) {
 
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(409).json({ msg: "User already exist" });
+      const msg = err.keyPattern?.username ? "Username already taken" : "User already exist";
+      return res.status(409).json({ msg });
     }
 
     res.status(500).json({
@@ -79,7 +80,7 @@ async function loginUser(req, res) {
     if (err.name === "ZodError") {
       return res.status(400).json({
         msg: "Validation failed",
-        errors: err.errors.map(e => e.message)
+        errors: err.issues.map(e => e.message)
       });
     }
 
