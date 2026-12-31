@@ -71,6 +71,11 @@ body {
   outline: 3px solid #2f62d9;
   outline-offset: 3px;
 }
+/* The text cursor already shows which box is being typed in */
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
 
 @layer components {
   .btn {
