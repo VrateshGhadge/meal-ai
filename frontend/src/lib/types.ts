@@ -32,10 +32,3 @@ export interface MealPlan {
   userId: string;
   meals: Meal[];
 }
-
-export interface AuthResponse {
-  success: boolean;
-  msg?: string;
-  message?: string;
-  data: { token: string; user: User };
-}

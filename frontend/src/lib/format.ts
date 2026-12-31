@@ -31,15 +31,3 @@ export const fadeUp = {
   animate: { opacity: 1, y: 0 },
   transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
 };
-
-export const scaleIn = {
-  initial: { opacity: 0, y: 8, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
-};
-
-export function mealTypeTime(mealType: string): string {
-  if (mealType === "breakfast") return "10 min";
-  if (mealType === "lunch") return "15 min";
-  return "25 min";
-}

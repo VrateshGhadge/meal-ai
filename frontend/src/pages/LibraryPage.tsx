@@ -7,7 +7,6 @@ import type { Recipe, MealType } from "../lib/types";
 import { fadeUp } from "../lib/format";
 import { RecipeCard } from "../components/RecipeCard";
 import { Spinner } from "../components/Spinner";
-import { useToast } from "../hooks/useToast";
 
 const MEAL_FILTERS: (MealType | "all")[] = ["all", "breakfast", "lunch", "dinner"];
 
@@ -18,7 +17,6 @@ export function LibraryPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<MealType | "all">("all");
   const navigate = useNavigate();
-  const { show } = useToast();
 
   const fetchRecipes = () => {
     setLoadError(null);

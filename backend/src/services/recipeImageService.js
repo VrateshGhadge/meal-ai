@@ -264,13 +264,6 @@ async function fetchUnsplashResults(photoQuery) {
   }
 }
 
-async function fetchUnsplashPhoto(photoQuery, recipeTitle = "") {
-  // Fetch a few candidates so there is room to reject obviously-wrong photos.
-  const photos = await fetchUnsplashResults(photoQuery);
-  if (photos.length === 0) return null;
-  return unsplashPhotoUrl(pickBestUnsplashPhoto(photos, recipeTitle, photoQuery));
-}
-
 // --- Paid / optional AI image generation (only used if a funded key exists) ---
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
@@ -476,15 +469,4 @@ async function resolveRecipeImage({ photoQuery, imagePrompt, title, ingredients 
   return stockImageFallback(title, mealType);
 }
 
-module.exports = {
-  resolveRecipeImage,
-  // Exported for unit testing the image-resolution logic.
-  buildPhotoQuery,
-  fetchUnsplashPhoto,
-  fetchUnsplashResults,
-  pickBestUnsplashPhoto,
-  buildRelevanceWeights,
-  stockImageFallback,
-  findDishType,
-  photoMatchesDishType,
-};
+module.exports = { resolveRecipeImage, stockImageFallback };
