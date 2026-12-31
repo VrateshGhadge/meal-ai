@@ -1,46 +1,38 @@
+import { Link, useLocation } from "react-router-dom";
+import { parseMacro } from "../lib/format";
+import { MEALS } from "../lib/meals";
 import type { Recipe } from "../lib/types";
-import { recipeImageUrl, mealLabel, parseMacro } from "../lib/format";
+import { RecipeImage } from "./RecipeImage";
 
-export function RecipeCard({ recipe, onClick }: { recipe: Recipe; onClick: () => void }) {
+export function RecipeCard({ recipe }: { recipe: Recipe }) {
+  const { pathname, search } = useLocation();
+  const tint = MEALS.find((meal) => meal.type === recipe.mealType)?.tint;
+
   return (
-    <button
-      onClick={onClick}
-      className="group text-left w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    <Link
+      to={`/recipes/${recipe._id}`}
+      state={{ recipe, from: pathname + search }}
+      className="group flex animate-pop flex-col gap-3"
     >
-      <div className="overflow-hidden rounded-xl bg-secondary border border-border">
-        <div className="aspect-[4/3] overflow-hidden bg-secondary">
-          <img
-            src={recipeImageUrl(recipe.imageUrl)}
-            alt={recipe.title}
-            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] will-change-transform"
-            loading="lazy"
-            decoding="async"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = recipeImageUrl(undefined);
-            }}
-          />
-        </div>
-      </div>
-      <div className="pt-4 space-y-2">
-        <div className="flex items-center gap-2 text-[11px] tracking-widest uppercase text-muted-foreground">
-          <span>{mealLabel(recipe.mealType)}</span>
-          {recipe.isAiGenerated && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-              AI
-            </span>
-          )}
-        </div>
-        <h3 className="font-[var(--font-display)] text-[1.25rem] font-medium leading-tight tracking-tight line-clamp-2 group-hover:text-primary transition-colors">
-          {recipe.title}
-        </h3>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full bg-secondary px-2.5 py-1 text-foreground tabular-nums">{recipe.nutrition.calories} kcal</span>
-          <span className="rounded-full bg-primary-soft px-2.5 py-1 text-foreground tabular-nums">
-            {parseMacro(recipe.nutrition.protein)}g protein
+      <span className={`relative block h-[190px] overflow-hidden rounded-[28px] tablet:h-80 ${tint}`}>
+        <RecipeImage
+          recipe={recipe}
+          lazy
+          className="size-full transition-transform duration-[800ms] ease-[cubic-bezier(.2,.8,.2,1)] group-hover:scale-105"
+        />
+        {recipe.isAiGenerated && (
+          <span className="absolute top-3 left-3 inline-flex items-center gap-[5px] rounded-[18px] bg-white py-1 pr-[11px] pl-1.5 text-[15px] leading-[1.4] font-semibold">
+            <img src="/bowl.svg" alt="" className="size-[22px]" />
+            AI
           </span>
-        </div>
-      </div>
-    </button>
+        )}
+      </span>
+      <span className="flex flex-col gap-0.5 px-1">
+        <strong className="text-[19px] leading-[1.2] font-semibold tracking-[-0.02em]">{recipe.title}</strong>
+        <span className="text-base text-ink-muted">
+          {recipe.nutrition.calories} kcal, {parseMacro(recipe.nutrition.protein)} g protein
+        </span>
+      </span>
+    </Link>
   );
 }

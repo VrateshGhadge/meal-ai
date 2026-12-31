@@ -75,6 +75,10 @@
   * {
     border-color: var(--color-line);
   }
+  ::placeholder {
+    color: #5a6b63;
+    opacity: 1;
+  }
 }
 
 html {

@@ -1,166 +1,228 @@
-import { useEffect, useState, useMemo } from "react";
-import { Search, Sparkles, SlidersHorizontal } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { apiRequest } from "../api/client";
-import type { Recipe, MealType } from "../lib/types";
-import { fadeUp } from "../lib/format";
+import { Notice } from "../components/Notice";
 import { RecipeCard } from "../components/RecipeCard";
-import { Spinner } from "../components/Spinner";
+import { Reveal } from "../components/Reveal";
+import { Hills, Sky } from "../components/Sky";
+import { MEALS } from "../lib/meals";
+import type { MealType, Recipe } from "../lib/types";
 
-const MEAL_FILTERS: (MealType | "all")[] = ["all", "breakfast", "lunch", "dinner"];
+const FILTERS: { label: string; type: MealType | null }[] = [{ label: "All", type: null }, ...MEALS];
+const GRID = "grid grid-cols-2 gap-x-3.5 gap-y-6 desktop:grid-cols-4 desktop:gap-x-[18px] desktop:gap-y-8";
+const COUNT_LINE = "mx-1 mt-[34px] mb-5 text-xl leading-normal font-medium";
+
+// Two of the first ten cards are wide, which fills three rows of four.
+const isWide = (index: number) => index === 0 || index === 5;
+
+/** The search and filter, kept in the address so they are still there after opening a recipe and going back. */
+function useSearch() {
+  const [params, setParams] = useSearchParams();
+  const [text, setText] = useState(params.get("q") ?? "");
+
+  // `params` lags slightly behind fast typing, so the field has its own state. The browser's
+  // address is always current, so read that when the address changes, e.g. on Back.
+  useEffect(() => {
+    setText(new URLSearchParams(window.location.search).get("q") ?? "");
+  }, [params]);
+
+  return {
+    search: text,
+    filter: MEALS.find((meal) => meal.type === params.get("meal"))?.type ?? null,
+    setSearch: (q: string, meal: MealType | null) => {
+      setText(q);
+      setParams({ ...(q && { q }), ...(meal && { meal }) }, { replace: true });
+    },
+  };
+}
 
 export function LibraryPage() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<MealType | "all">("all");
-  const navigate = useNavigate();
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
 
-  const fetchRecipes = () => {
-    setLoadError(null);
-    setLoading(true);
-    let cancelled = false;
-    apiRequest<{ success: boolean; data: Recipe[] }>("/recipes")
-      .then((data) => {
-        if (!cancelled) setRecipes(data.data ?? []);
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setRecipes([]);
-          setLoadError(e instanceof Error ? e.message : "Failed to load recipes");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  };
+  const { search, filter, setSearch } = useSearch();
 
-  useEffect(() => {
-    const cleanup = fetchRecipes();
-    return cleanup;
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const res = await apiRequest<{ data: Recipe[] }>("/recipes");
+      setRecipes(res.data);
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
   }, []);
 
-  const filtered = useMemo(() => {
-    let r = recipes;
-    if (filter !== "all") r = r.filter((x) => x.mealType === filter);
-    const q = search.trim().toLowerCase();
-    if (q) {
-      r = r.filter(
-        (x) =>
-          x.title.toLowerCase().includes(q) ||
-          x.ingredients.some((ing) => ing.toLowerCase().includes(q)),
-      );
-    }
-    return r;
-  }, [recipes, search, filter]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openRecipe = (recipe: Recipe) => {
-    navigate(`/recipes/${recipe._id}`, {
-      state: { recipe, from: "/library" },
-    });
-  };
+  const query = search.trim();
+  const matches = useMemo(() => {
+    const wanted = query.toLowerCase();
+    return recipes.filter(
+      (r) =>
+        (!filter || r.mealType === filter) &&
+        (!wanted || [r.title, ...r.ingredients].some((text) => text.toLowerCase().includes(wanted))),
+    );
+  }, [recipes, query, filter]);
+  const showingAll = !query && !filter;
 
   return (
-    <motion.div {...fadeUp} className="space-y-8">
-      <header className="space-y-6 border-b border-border pb-8">
-        <div className="space-y-2">
-          <h1 className="font-[var(--font-display)] text-[2.2rem] sm:text-[2.6rem] font-semibold leading-none tracking-tight">
-            Recipes
-          </h1>
-          <p className="max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
-            A curated library of real dishes. Search by name or ingredient, filter by meal, and add anything to today.
+    <>
+      <SearchHeader search={search} filter={filter} onChange={setSearch} />
+
+      {status === "loading" && (
+        <>
+          <p role="status" className={COUNT_LINE}>
+            Loading recipes
           </p>
-        </div>
-
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="relative flex-1 max-w-xl">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <label htmlFor="library-search" className="sr-only">
-              Search recipes
-            </label>
-            <input
-              id="library-search"
-              type="text"
-              placeholder="Search recipes or ingredients…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
-            />
+          <div className={GRID}>
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className={`flex flex-col gap-3 ${isWide(i) ? "col-span-2" : ""}`}>
+                <div className="skeleton h-[190px] rounded-[28px] tablet:h-80" />
+                <div className="skeleton h-5 w-[62%] rounded-[10px]" />
+              </div>
+            ))}
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
-              <SlidersHorizontal size={12} /> Filter
-            </span>
-            {MEAL_FILTERS.map((f) => {
-              const active = filter === f;
-              return (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`rounded-full px-4 py-2 text-sm font-medium transition-colors border ${
-                    active
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/20"
-                  }`}
-                >
-                  {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        </>
+      )}
 
-        <p className="text-xs text-muted-foreground">
-          {loading ? "Loading…" : `${filtered.length} ${filtered.length === 1 ? "recipe" : "recipes"}`}
-          {search.trim() ? ` for “${search.trim()}”` : ""}
-          {filter !== "all" ? ` · ${filter}` : ""}
-        </p>
-      </header>
-
-      {loadError && (
-        <div role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{loadError}</p>
-          <button
-            onClick={() => fetchRecipes()}
-            className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
+      {status === "error" && (
+        <Notice title="The recipe book didn’t open" text="Check your connection, then try again.">
+          <button type="button" onClick={load} className="btn btn-dark btn-lg">
             Retry
           </button>
-        </div>
+        </Notice>
       )}
 
-      {loading ? (
-        <div className="flex items-center justify-center py-24">
-          <Spinner size={32} />
-        </div>
-      ) : recipes.length === 0 && !loadError ? (
-        <div className="rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center">
-          <h3 className="font-[var(--font-display)] text-xl font-medium tracking-tight">No recipes yet</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Generate your first recipe with AI.</p>
-          <button
-            onClick={() => navigate("/create")}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            <Sparkles size={16} /> Create a recipe
-          </button>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card px-6 py-16 text-center">
-          <h3 className="font-[var(--font-display)] text-xl font-medium tracking-tight">No results for “{search}”</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Try a different search term or filter.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((recipe) => (
-            <RecipeCard key={recipe._id} recipe={recipe} onClick={() => openRecipe(recipe)} />
-          ))}
-        </div>
+      {status === "ready" && matches.length > 0 && (
+        <>
+          <p aria-live="polite" className={`${COUNT_LINE} tracking-[-0.015em]`}>
+            {matches.length} {matches.length === 1 ? "recipe" : "recipes"}
+          </p>
+          <div className={GRID}>
+            {matches.map((recipe, i) => (
+              <Reveal
+                key={`${recipe._id}-${filter}`}
+                gentle
+                className={`min-w-0 ${showingAll && isWide(i) ? "col-span-2" : ""}`}
+              >
+                <RecipeCard recipe={recipe} />
+              </Reveal>
+            ))}
+          </div>
+        </>
       )}
-    </motion.div>
+
+      {status === "ready" && matches.length === 0 && (
+        <NoMatches query={query} filter={filter} onClear={() => setSearch("", null)} />
+      )}
+    </>
+  );
+}
+
+type SearchHeaderProps = {
+  search: string;
+  filter: MealType | null;
+  onChange: (search: string, filter: MealType | null) => void;
+};
+
+function SearchHeader({ search, filter, onChange }: SearchHeaderProps) {
+  // The hills sink as the page scrolls.
+  const still = useReducedMotion();
+  const { scrollY } = useScroll();
+  const y = useTransform(scrollY, [0, 420], [0, 90]);
+
+  return (
+    <section className="relative overflow-hidden rounded-[36px]">
+      <Sky time="day" />
+      <motion.div className="absolute inset-0" style={still ? undefined : { y }}>
+        <Hills time="day" className="h-[170px]" />
+      </motion.div>
+
+      <div className="relative flex flex-col items-center gap-6 px-4 pt-[clamp(30px,3.6vw,52px)] pb-[clamp(34px,4vw,60px)] text-center">
+        <h1 className="text-[clamp(42px,5vw,68px)] leading-none font-medium tracking-[-0.045em] text-balance">
+          What sounds good?
+        </h1>
+        <div className="flex w-[min(620px,100%)] flex-col gap-2 rounded-[40px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(32,52,92,0.5)]">
+          <div className="relative">
+            <label htmlFor="recipe-search" className="sr-only">
+              Search recipes by name or ingredient
+            </label>
+            <svg
+              aria-hidden
+              width="22"
+              height="22"
+              viewBox="0 0 22 22"
+              className="stroke-icon pointer-events-none absolute top-[17px] left-5 stroke-[2.2] text-ink-muted"
+            >
+              <circle cx="9.5" cy="9.5" r="6.5" />
+              <path d="M14.5 14.5L19 19" />
+            </svg>
+            <input
+              id="recipe-search"
+              type="search"
+              value={search}
+              onChange={(e) => onChange(e.target.value, filter)}
+              placeholder="Dish or ingredient"
+              className="h-14 w-full rounded-[32px] pr-5 pl-[54px] text-lg"
+            />
+          </div>
+          <div
+            role="group"
+            aria-label="Filter by meal"
+            className="grid grid-cols-[0.7fr_1.15fr_1fr_1fr] rounded-[32px] bg-mist p-1"
+          >
+            {FILTERS.map(({ label, type }) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={filter === type}
+                onClick={() => onChange(search, type)}
+                className={`min-h-12 cursor-pointer rounded-[28px] px-1 text-base font-medium transition-colors duration-300 ease-[ease] ${
+                  filter === type ? "bg-ink text-white" : "text-ink-tab"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type NoMatchesProps = { query: string; filter: MealType | null; onClear: () => void };
+
+function NoMatches({ query, filter, onClear }: NoMatchesProps) {
+  const createLink = (look: string) => (
+    <Link to="/create" className={`btn btn-lg ${look}`}>
+      Create a recipe
+    </Link>
+  );
+
+  if (!query) {
+    return (
+      <Notice
+        title={filter ? `No ${filter} recipes yet` : "No recipes yet"}
+        text="Describe a dish and let MealAI write the recipe."
+      >
+        {createLink("btn-dark")}
+      </Notice>
+    );
+  }
+  return (
+    <Notice
+      title={`Nothing matches “${query}”${filter ? ` in ${filter}` : ""}`}
+      text="Try another word, or describe it and let MealAI write the recipe."
+    >
+      <button type="button" onClick={onClear} className="btn btn-dark btn-lg">
+        Clear search
+      </button>
+      {createLink("btn-soft")}
+    </Notice>
   );
 }
