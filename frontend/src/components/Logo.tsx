@@ -10,7 +10,7 @@ export function Logo({ size = 32, className, alt = "MealAI", ...props }: LogoPro
       src="/mealai_logo.png"
       alt={alt}
       width={size * 4}
-      height={size}
+      height={Math.round((size * 4) / 3)} // the image is 3:1
       className={className}
       draggable={false}
       {...props}
