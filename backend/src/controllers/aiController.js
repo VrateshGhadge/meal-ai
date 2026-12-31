@@ -5,7 +5,7 @@ require("dotenv").config();
 
 // Configuration
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "minimax/minimax-m3:free";
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free";
 const CACHE_TTL = 3600000; // 1 hour
 const REQUEST_TIMEOUT = 30000; // 30 seconds
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -18,12 +18,15 @@ const rateLimit = {
   resetInterval: 60000 // 1 minute
 };
 
-// Model fallback list (verified working with generic API calls)
+// Free models, tried in order until one returns a usable recipe. Free models get
+// retired without notice, so if generation starts failing, check this list
+// against https://openrouter.ai/models?max_price=0. Pick ones that let reasoning
+// be turned off (see callOpenRouter).
 const FALLBACK_MODELS = [
-  "minimax/minimax-m3:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
-  "inclusionai/ling-3.0-flash-fin:free",
-  "google/gemma-4-26b-a4b-it:free"
+  "google/gemma-4-26b-a4b-it:free",
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "particle-ai/particle-1:free"
 ];
 
 // Cache for recipe responses
@@ -63,9 +66,9 @@ const recipeSchema = {
       return { valid: false, error: "Calories must be between 50 and 2000" };
     }
     
-    const proteinPattern = /^\d+g$/;
-    if (!proteinPattern.test(data.nutrition.protein)) {
-      return { valid: false, error: "Protein must be in format: 'Xg'" };
+    const missing = ['protein', 'carbs', 'fat'].filter(field => !data.nutrition[field]);
+    if (missing.length > 0) {
+      return { valid: false, error: `Missing nutrition: ${missing.join(', ')}` };
     }
     
     return { valid: true };
@@ -344,7 +347,8 @@ async function fetchUnsplashPhoto(photoQuery, recipeTitle = "") {
 
 // --- Paid / optional AI image generation (only used if a funded key exists) ---
 const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
-const IMAGE_MODEL = process.env.IMAGE_MODEL || "minimax/minimax-m3-image:free";
+// OpenRouter has no free image models, so this stays off unless one is configured.
+const IMAGE_MODEL = process.env.IMAGE_MODEL;
 const IMAGE_TIMEOUT = 45000; // Image models can take longer than text models.
 
 function buildDishImagePrompt(title, ingredients = [], mealType = "") {
@@ -370,7 +374,7 @@ function buildDishImagePrompt(title, ingredients = [], mealType = "") {
 }
 
 async function generateRecipeImageViaOpenRouter(dishPrompt) {
-  if (!OPENROUTER_API_KEY || !dishPrompt) return null;
+  if (!IMAGE_MODEL || !OPENROUTER_API_KEY || !dishPrompt) return null;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), IMAGE_TIMEOUT);
   try {
@@ -654,80 +658,42 @@ const extractJSON = (text) => {
   return text;
 };
 
-const parseRecipeFromMarkdown = (text, prompt) => {
-  const lines = text.split('\n').filter(line => line.trim());
-  const ingredients = [];
-  const steps = [];
-  let inIngredientsSection = false;
-  let inInstructionsSection = false;
-  
-  for (let line of lines) {
-    line = line.trim();
-    
-    if (line.toLowerCase().includes('ingredient')) {
-      inIngredientsSection = true;
-      inInstructionsSection = false;
-      continue;
-    }
-    
-    if (line.toLowerCase().includes('instruction') || 
-        line.toLowerCase().includes('steps:') ||
-        line.toLowerCase().includes('directions')) {
-      inIngredientsSection = false;
-      inInstructionsSection = true;
-      continue;
-    }
-    
-    if (line.startsWith('#') || line.startsWith('**') || line.length < 3) continue;
-    
-    if (inIngredientsSection && (line.startsWith('*') || line.startsWith('-'))) {
-      const ingredient = line.replace(/^[\*\-]\s*/, '').trim();
-      if (ingredient && !ingredient.toLowerCase().startsWith('for the')) {
-        ingredients.push(ingredient);
-      }
-    }
-    
-    if (inInstructionsSection && (line.startsWith('*') || line.startsWith('-') || line.match(/^\d+\./))) {
-      const step = line.replace(/^[\*\-]\s*/, '').replace(/^\d+\.\s*/, '').trim();
-      if (step && step.length > 10) {
-        steps.push(step);
-      }
-    }
-  }
-  
-  let mealType = 'dinner';
-  const promptLower = prompt.toLowerCase();
-  if (promptLower.includes('breakfast')) mealType = 'breakfast';
-  else if (promptLower.includes('lunch')) mealType = 'lunch';
-  
-  const titleMatch = text.match(/^##?\s*(.+)$/m);
-  const title = titleMatch ? titleMatch[1].trim().replace(/[*_]/g, '').split('-')[0].trim() : 
-                `${mealType.charAt(0).toUpperCase() + mealType.slice(1)} Recipe`;
-  
-  return {
-    title,
-    ingredients: ingredients.length > 0 ? ingredients : ["Missing ingredients - please regenerate"],
-    steps: steps.length > 0 ? steps : ["Missing steps - please regenerate"],
-    mealType
-  };
+// Models write amounts as 32, "32g" or "32.5 g". Store them all as "33g".
+const toGrams = (value) => {
+  const grams = parseFloat(value);
+  return grams >= 0 ? `${Math.round(grams)}g` : null;
 };
 
+// Turn a model reply into a recipe, or throw if it isn't a complete one.
+const parseRecipeReply = (text) => {
+  let recipe = JSON.parse(extractJSON(text));
+  if (Array.isArray(recipe)) recipe = recipe[0];
+
+  const nutrition = recipe.nutrition || {};
+  recipe = {
+    ...recipe,
+    mealType: String(recipe.mealType).toLowerCase(),
+    nutrition: {
+      calories: Math.round(parseFloat(nutrition.calories)),
+      protein: toGrams(nutrition.protein),
+      carbs: toGrams(nutrition.carbs),
+      fat: toGrams(nutrition.fat)
+    }
+  };
+
+  const validation = recipeSchema.validate(recipe);
+  if (!validation.valid) throw new Error(validation.error);
+  return recipe;
+};
+
+// Error carrying the HTTP status that explains it.
+const errorWithStatus = (message, status) => Object.assign(new Error(message), { status });
+
 // Core OpenRouter API call with timeout
-const callOpenRouter = async (prompt, model, useCache = true) => {
+const callOpenRouter = async (prompt, model) => {
   // Validate API key
   if (!OPENROUTER_API_KEY) {
-    throw new Error("OPENROUTER_API_KEY is not set in environment variables");
-  }
-
-  // Check cache
-  const cacheKey = `${model}:${prompt}`;
-  if (useCache && recipeCache.has(cacheKey)) {
-    const cached = recipeCache.get(cacheKey);
-    if (Date.now() - cached.timestamp < CACHE_TTL) {
-      return cached.data;
-    } else {
-      recipeCache.delete(cacheKey);
-    }
+    throw errorWithStatus("OPENROUTER_API_KEY is not set in environment variables", 401);
   }
 
   // Check rate limit
@@ -738,7 +704,7 @@ const callOpenRouter = async (prompt, model, useCache = true) => {
   }
   
   if (rateLimit.requests >= rateLimit.maxRequests) {
-    throw new Error("Rate limit exceeded. Please wait a moment and try again.");
+    throw errorWithStatus("Our own request limit was reached", 429);
   }
   rateLimit.requests++;
 
@@ -772,7 +738,9 @@ REQUIRED FORMAT:
   "mealType": "breakfast",
   "nutrition": {
     "calories": 280,
-    "protein": "15g"
+    "protein": "15g",
+    "carbs": "32g",
+    "fat": "9g"
   },
   "imagePrompt": "Professional food photograph of the finished dish: the completed recipe, plated and ready to eat, made from the listed ingredients. The finished dish is the dominant subject.",
   "photoQuery": "chicken mayonnaise sandwich"
@@ -782,7 +750,7 @@ CRITICAL RULES:
 1. title MUST be a COMPLETE, DESCRIPTIVE recipe name (at least 5 characters)
 2. If user specifies calorie/protein targets, your recipe MUST meet those targets
 3. nutrition.calories must be a NUMBER between 50-2000
-4. nutrition.protein must be a STRING with "g" (e.g., "15g")
+4. nutrition.protein, nutrition.carbs and nutrition.fat are ALL required, each a STRING with "g" (e.g., "15g")
 5. Calculate nutrition based on ACTUAL ingredient amounts
 6. mealType must be: "breakfast", "lunch", or "dinner"
 7. imagePrompt MUST describe the FINISHED, PREPARED dish (plated and ready to eat), naming the exact dish from "title" and using ONLY the listed ingredients. It must make the finished dish the clear dominant subject. Never describe raw ingredients, generic salads, bowls, or unrelated preparations.
@@ -793,7 +761,9 @@ RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
           { role: "user", content: prompt },
         ],
         temperature: 0.7,
-        max_tokens: 1000,
+        max_tokens: 2000,
+        // Reasoning counts towards max_tokens and can use all of it, leaving no recipe.
+        reasoning: { enabled: false },
       }),
       signal: controller.signal,
     });
@@ -802,72 +772,42 @@ RESPOND WITH ONLY THE JSON - START WITH { AND END WITH }`,
 
     if (!response.ok) {
       const errText = await response.text();
-      let errorMessage = `OpenRouter error ${response.status}: ${errText}`;
-      
-      // Map status codes to user-friendly messages
-      const statusMessages = {
-        429: "Rate limit reached. Please wait a moment and try again.",
-        401: "Invalid API key. Please check your configuration.",
-        403: "Access denied. Please check your API key permissions.",
-        503: "Service temporarily unavailable. Please try again later."
-      };
-      
-      if (statusMessages[response.status]) {
-        errorMessage = statusMessages[response.status];
-      }
-      
-      throw new Error(errorMessage);
+      throw errorWithStatus(`OpenRouter error ${response.status}: ${errText.slice(0, 200)}`, response.status);
     }
 
     const data = await response.json();
     const text = data.choices?.[0]?.message?.content;
     if (!text) throw new Error("No content returned from OpenRouter");
 
-    // Cache the result
-    if (useCache) {
-      recipeCache.set(cacheKey, {
-        data: { text },
-        timestamp: Date.now()
-      });
-    }
-
-    return { text };
+    return text;
   } catch (error) {
     clearTimeout(timeoutId);
     if (error.name === 'AbortError') {
-      throw new Error('Request timeout - please try again');
+      throw errorWithStatus('Request timed out', 504);
     }
     throw error;
   }
 };
 
-// Retry with fallback models
-const retryWithFallback = async (prompt, models) => {
-  let lastError = null;
-  
+// Ask each model in turn until one returns a complete recipe.
+const generateRecipeData = async (prompt) => {
+  const cached = recipeCache.get(prompt);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) return cached.recipe;
+
+  const models = [...new Set([OPENROUTER_MODEL, ...FALLBACK_MODELS])];
+  let lastError;
   for (const model of models) {
     try {
-      console.log(`Attempting with model: ${model}`);
-      const result = await callOpenRouter(prompt, model, true);
-      return result;
+      const recipe = parseRecipeReply(await callOpenRouter(prompt, model));
+      recipeCache.set(prompt, { recipe, timestamp: Date.now() });
+      return recipe;
     } catch (error) {
       console.warn(`Model ${model} failed:`, error.message);
       lastError = error;
-      
-      // If it's a rate limit or auth error, don't try other models
-      if (error.message.includes('Rate limit') || 
-          error.message.includes('API key') || 
-          error.message.includes('Access denied')) {
-        break;
-      }
-      
-      // Wait before trying next model
-      await new Promise(res => setTimeout(res, 1000));
-      continue;
+      if (error.status === 401) break; // bad API key: no other model will work
     }
   }
-  
-  throw lastError || new Error("All models failed to generate recipe");
+  throw lastError;
 };
 
 // Main recipe generation function
@@ -909,31 +849,7 @@ const generateRecipe = async (req, res) => {
       enhancedPrompt += `\n\nIMPORTANT: This must be a HIGH PROTEIN recipe (35g+ protein).`;
     }
 
-    // Use retry with fallback models
-    const models = [OPENROUTER_MODEL, ...FALLBACK_MODELS.filter(m => m !== OPENROUTER_MODEL)];
-    const response = await retryWithFallback(enhancedPrompt, models);
-
-    let recipeData;
-    let cleanText = response.text.trim()
-      .replace(/```json\n?/g, '')
-      .replace(/```\n?/g, '')
-      .trim();
-    cleanText = extractJSON(cleanText);
-
-    try {
-      recipeData = JSON.parse(cleanText);
-      if (Array.isArray(recipeData)) recipeData = recipeData[0];
-      
-      // Validate the recipe data
-      const validation = recipeSchema.validate(recipeData);
-      if (!validation.valid) {
-        console.warn('Recipe validation failed:', validation.error);
-        recipeData = parseRecipeFromMarkdown(response.text, prompt);
-      }
-    } catch (parseError) {
-      console.warn('JSON parsing failed, falling back to markdown parsing');
-      recipeData = parseRecipeFromMarkdown(response.text, prompt);
-    }
+    const recipeData = await generateRecipeData(enhancedPrompt);
 
     let ingredients = recipeData.ingredients || [];
     if (Array.isArray(ingredients)) {
@@ -961,30 +877,6 @@ const generateRecipe = async (req, res) => {
     const cleanedIngredients = ingredients.map(ing => cleanMarkdown(ing));
     const cleanedSteps = steps.map(step => cleanMarkdown(step));
 
-    let nutrition;
-    if (recipeData.nutrition && recipeData.nutrition.calories) {
-      nutrition = {
-        calories: Math.round(recipeData.nutrition.calories),
-        protein: recipeData.nutrition.protein || "20g",
-        carbs: recipeData.nutrition.carbs || "30g",
-        fat: recipeData.nutrition.fat || "15g"
-      };
-    } else if (nutritionTargets.targetCalories || nutritionTargets.targetProtein) {
-      nutrition = {
-        calories: nutritionTargets.targetCalories || 400,
-        protein: nutritionTargets.targetProtein ? `${nutritionTargets.targetProtein}g` : "20g",
-        carbs: "30g",
-        fat: "15g"
-      };
-    } else {
-      nutrition = {
-        calories: 400,
-        protein: "20g",
-        carbs: "30g",
-        fat: "15g"
-      };
-    }
-
     let title = cleanMarkdown(recipeData.title || recipeData.recipeName || "");
     const badTitles = ['Low', 'High', 'Recipe', 'Breakfast Recipe', 'Lunch Recipe', 'Dinner Recipe', 
                        'Healthy Recipe', 'Low Calorie', 'High Protein', 'Meal'];
@@ -998,7 +890,7 @@ const generateRecipe = async (req, res) => {
       ingredients: cleanedIngredients,
       steps: cleanedSteps,
       mealType: (recipeData.mealType || "dinner").toLowerCase(),
-      nutrition: nutrition,
+      nutrition: recipeData.nutrition,
       isAiGenerated: true,
     };
 
@@ -1071,22 +963,16 @@ const generateRecipe = async (req, res) => {
   } catch (error) {
     console.error("AI Generation Error:", error);
     
-    // Map common errors to appropriate status codes
-    let statusCode = 500;
-    let message = error.message || "Failed to generate recipe";
-    
-    if (error.message.includes('Rate limit')) {
-      statusCode = 429;
-    } else if (error.message.includes('API key') || error.message.includes('Access denied')) {
-      statusCode = 401;
-    } else if (error.message.includes('timeout')) {
-      statusCode = 504;
-    }
-    
+    // Never pass OpenRouter's status or text through: the app treats a 401 as
+    // "logged out", and the raw errors include account details.
+    const failures = {
+      429: "The AI is busy right now. Please wait a minute and try again.",
+      504: "The AI took too long to answer. Please try again."
+    };
+    const statusCode = failures[error.status] ? error.status : 502;
     res.status(statusCode).json({
       success: false,
-      message: message,
-      ...(process.env.NODE_ENV === 'development' && { stack: error.stack })
+      message: failures[error.status] || "Couldn't create a recipe right now. Please try again."
     });
   }
 };
@@ -1145,27 +1031,11 @@ const healthCheck = async (req, res) => {
   }
 };
 
-// Clear cache endpoint (for admin use)
-const clearCache = async (req, res) => {
-  try {
-    recipeCache.clear();
-    res.status(200).json({
-      success: true,
-      message: "Cache cleared successfully"
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Failed to clear cache"
-    });
-  }
-};
-
 module.exports = { 
   generateRecipe, 
   toggleRecipeVisibility,
   healthCheck,
-  clearCache,
+  generateRecipeData,
   // Exported for unit testing the image-resolution logic.
   buildPhotoQuery,
   fetchUnsplashPhoto,

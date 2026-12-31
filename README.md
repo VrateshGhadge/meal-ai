@@ -72,7 +72,7 @@ PORT=3000
 MONGO_URL=mongodb+srv://...
 JWT_SECRET=something-long-and-random
 OPENROUTER_API_KEY=...
-OPENROUTER_MODEL=minimax/minimax-m3:free
+OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free
 APP_URL=http://localhost:3000
 ```
 

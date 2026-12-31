@@ -41,8 +41,7 @@ const router = express.Router();
 const { 
   generateRecipe, 
   toggleRecipeVisibility,
-  healthCheck,
-  clearCache 
+  healthCheck
 } = require("../controllers/aiController");
 const authMiddleware = require('../middleware/authMiddleware');
 
@@ -53,7 +52,6 @@ router.get("/health", healthCheck);
 // Protected routes (auth required)
 router.post("/generate-recipe", authMiddleware, generateRecipe);
 router.patch("/recipes/:recipeId/visibility", authMiddleware, toggleRecipeVisibility);
-router.delete("/cache", authMiddleware, clearCache);
 
 // Debug route to test router is working
 router.get("/test", (req, res) => {
