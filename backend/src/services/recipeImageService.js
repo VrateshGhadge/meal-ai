@@ -14,6 +14,13 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 // 3. LAST RESORT — a dish-class stock fallback (ordered structurally, never by
 //    a single dominant ingredient) so the recipe always has an image.
 const UNSPLASH_TIMEOUT = 8000;
+// The official API needs a free key from https://unsplash.com/developers. Without
+// one we use the website's own search, which works on a laptop but found nothing
+// from Render.
+const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
+const UNSPLASH_SEARCH_URL = UNSPLASH_ACCESS_KEY
+  ? "https://api.unsplash.com/search/photos"
+  : "https://unsplash.com/napi/search/photos";
 
 // Dish-type vocabulary used to (a) build photo queries that target what stock
 // photo APIs can actually return, and (b) reject obviously-wrong photos. This
@@ -226,9 +233,12 @@ async function fetchUnsplashResults(photoQuery) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), UNSPLASH_TIMEOUT);
   try {
-    const url = `https://unsplash.com/napi/search/photos?query=${encodeURIComponent(photoQuery)}&per_page=6&orientation=landscape`;
+    const url = `${UNSPLASH_SEARCH_URL}?query=${encodeURIComponent(photoQuery)}&per_page=20&orientation=landscape`;
     const response = await fetch(url, {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...(UNSPLASH_ACCESS_KEY && { Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}` }),
+      },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -367,13 +377,14 @@ async function generateRecipeImage(dishPrompt) {
 }
 
 // Last-resort fallback ONLY when both free photo search and AI generation are
-// unavailable. Unlike the old keyword map, this never keys off a single
-// dominant ingredient (chicken → roasted chicken) — it derives the DISH CLASS
-// from the whole title + ingredient list, so a "chicken sandwich" resolves as a
-// sandwich and a "chicken caesar salad" as a salad.
+// unavailable. It derives the DISH CLASS from the title only, so a "chicken
+// sandwich" resolves as a sandwich and a "chicken caesar salad" as a salad.
+// Ingredients are left out because they name other dishes: "1 tsp lemon juice"
+// once gave a roast chicken the milkshake photo.
+// Open every photo you add here: some earlier ones showed something else.
 const STOCK_FALLBACK = [
   {
-    match: /(sandwich|wrap|panini|burger|toast|\bsubs?\b|bun)/,
+    match: /(sandwich|wrap(?!ped)|panini|burger|(?<!french )toast(?!ed)|\bsubs?\b|\bbuns?\b)/,
     url: "https://images.unsplash.com/photo-1553909489-cd47e0907980?w=900&q=80",
     alts: [
       "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=900&q=80",
@@ -398,18 +409,23 @@ const STOCK_FALLBACK = [
     url: "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=900&q=80",
     alts: ["https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=900&q=80"],
   },
-  { match: /(oatmeal|oats|porridge|granola|muesli|breakfast bowl)/, url: "https://images.unsplash.com/photo-1517673132405-a56a62b18caf?w=900&q=80" },
-  { match: /(smoothie|shake|juice|protein drink)/, url: "https://images.unsplash.com/photo-1577805947697-89e18249d767?w=900&q=80" },
+  { match: /(oatmeal|oats|porridge|granola|muesli|breakfast bowl)/, url: "https://images.unsplash.com/photo-1610406765661-57646c40da59?w=900&q=80" },
+  { match: /(smoothie|juice)/, url: "https://images.unsplash.com/photo-1662130187270-a4d52c700eb6?w=900&q=80" },
+  { match: /(shake\b|shakes\b|protein drink)/, url: "https://images.unsplash.com/photo-1577805947697-89e18249d767?w=900&q=80" },
   { match: /(omelet|omelette|scramble|frittata|eggs)/, url: "https://images.unsplash.com/photo-1510693206972-df098062cb71?w=900&q=80" },
   { match: /(salmon|fish|cod|tilapia|tuna)/, url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=900&q=80" },
   { match: /(shrimp|prawn|crab|lobster|seafood)/, url: "https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=900&q=80" },
-  { match: /(chicken|poultry)/, url: "https://images.unsplash.com/photo-1604152135912-04a022e23696?w=900&q=80" },
+  {
+    match: /(chicken|poultry)/,
+    url: "https://images.unsplash.com/photo-1670398564097-0762e1b30b3a?w=900&q=80",
+    alts: ["https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?w=900&q=80"],
+  },
   { match: /(beef|steak|brisket|pork|meatball)/, url: "https://images.unsplash.com/photo-1600891964092-4316c288032e?w=900&q=80" },
   { match: /(cake|cookie|dessert|brownie|pastry|sweet)/, url: "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=900&q=80" },
 ];
 
-function stockImageFallback(title, ingredients = [], mealType = "") {
-  const searchText = `${title || ""} ${(ingredients || []).join(" ")}`.toLowerCase();
+function stockImageFallback(title, mealType = "") {
+  const searchText = (title || "").toLowerCase();
   // Ordered by dish class (structural), NOT by protein — this is what keeps
   // "chicken sandwich" on a sandwich photo instead of a chicken photo.
   // Classes with several verified photos rotate by recipe hash so different
@@ -456,7 +472,7 @@ async function resolveRecipeImage({ photoQuery, imagePrompt, title, ingredients 
   }
   const generated = await generateRecipeImage(imagePrompt || buildDishImagePrompt(title, ingredients, mealType));
   if (generated) return generated;
-  return stockImageFallback(title, ingredients, mealType);
+  return stockImageFallback(title, mealType);
 }
 
 module.exports = {

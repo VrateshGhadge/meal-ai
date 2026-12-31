@@ -75,6 +75,7 @@ OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free
 APP_URL=http://localhost:3000
 AI_DAILY_LIMIT=10   # optional: AI recipes per user per day
+UNSPLASH_ACCESS_KEY=...   # free key from unsplash.com/developers, needed for recipe photos in production
 ```
 
 Create `frontend/.env` pointing at the backend:
