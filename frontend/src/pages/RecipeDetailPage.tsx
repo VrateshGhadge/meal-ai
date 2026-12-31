@@ -9,6 +9,7 @@ import { fadeUp, mealLabel, parseMacro, recipeImageUrl } from "../lib/format";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Spinner } from "../components/Spinner";
 import { useToast } from "../hooks/useToast";
+import { useAuth } from "../auth/AuthContext";
 
 const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner"];
 
@@ -24,6 +25,7 @@ export function RecipeDetailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { show } = useToast();
+  const { userId } = useAuth();
 
   const navState = (location.state as DetailNavState | null) ?? null;
   const seeded = navState?.recipe && navState.recipe._id === id ? navState.recipe : null;
@@ -338,7 +340,7 @@ export function RecipeDetailPage() {
             </ol>
           </section>
 
-          {recipe.isAiGenerated && (
+          {recipe.isAiGenerated && recipe.user === userId && (
             <div className="space-y-4 border-t border-border pt-6">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 px-4 py-3">
                 <span className="inline-flex items-center gap-2 text-sm font-medium">

@@ -16,6 +16,9 @@ export function mealLabel(type: string): string {
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
+// Where the Create page keeps an unfinished prompt.
+export const PROMPT_DRAFT_KEY = "promptDraft";
+
 export const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80";
 

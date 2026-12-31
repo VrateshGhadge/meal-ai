@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
 import { apiRequest } from "../api/client";
 import type { User } from "../lib/types";
+import { PROMPT_DRAFT_KEY } from "../lib/format";
 
 type AuthState = {
   token: string | null;
+  userId: string | null;
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
@@ -11,6 +13,16 @@ type AuthState = {
 };
 
 const AuthContext = createContext<AuthState | null>(null);
+
+// Read the user's ID from the login token, because `user` is empty after a page refresh.
+function userIdFromToken(token: string | null): string | null {
+  try {
+    const payload = token!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload)).id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("token"));
@@ -44,12 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem("token");
+    sessionStorage.removeItem(PROMPT_DRAFT_KEY);
     setToken(null);
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, user, login, register, logout }}>
+    <AuthContext.Provider value={{ token, userId: userIdFromToken(token), user, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

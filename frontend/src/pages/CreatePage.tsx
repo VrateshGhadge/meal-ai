@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
 import { apiRequest } from "../api/client";
 import type { MealPlan } from "../lib/types";
-import { fadeUp, todayISO } from "../lib/format";
+import { PROMPT_DRAFT_KEY, fadeUp, todayISO } from "../lib/format";
 import { useToast } from "../hooks/useToast";
 
 const MAX_PROMPT = 500; // the backend refuses longer prompts
@@ -18,11 +18,14 @@ const CHIPS = [
 ];
 
 export function CreatePage() {
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(() => sessionStorage.getItem(PROMPT_DRAFT_KEY) ?? "");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const { show } = useToast();
+
+  // Keep the text if the user leaves the page or has to sign in again.
+  useEffect(() => sessionStorage.setItem(PROMPT_DRAFT_KEY, prompt), [prompt]);
 
   const appendToPrompt = (text: string) =>
     setPrompt((p) => {
@@ -39,6 +42,7 @@ export function CreatePage() {
         method: "POST",
         body: { prompt: prompt.trim(), date: todayISO() },
       });
+      sessionStorage.removeItem(PROMPT_DRAFT_KEY);
       show("Recipe created and added to today!", "success");
       navigate("/today");
     } catch (e) {
