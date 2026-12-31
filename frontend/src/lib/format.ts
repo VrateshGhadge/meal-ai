@@ -4,8 +4,12 @@ export function parseMacro(value: string | number | undefined): number {
   return m ? parseFloat(m[1]) : 0;
 }
 
+// Today in the user's own time zone, as YYYY-MM-DD. (toISOString would give the
+// UTC day, which in India is still yesterday until 5:30 AM.)
 export function todayISO(): string {
-  return new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 export function mealLabel(type: string): string {

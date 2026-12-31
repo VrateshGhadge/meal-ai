@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import { FALLBACK_IMAGE } from "../lib/format";
+import { FALLBACK_IMAGE, todayISO } from "../lib/format";
 
 // --- Backend shapes ---
 interface BackendRecipe {
@@ -133,81 +133,45 @@ export async function fetchRecipes(): Promise<Recipe[]> {
 }
 
 // --- Meal plans ---
-export async function fetchTodaysMeals(): Promise<TodaysMeals> {
-  const data = await apiRequest<{ data: BackendMealPlan | null }>("/meal-plans/today");
-  if (!data.data) return { breakfast: [], lunch: [], dinner: [] };
-  return mapMealPlan(data.data);
+async function fetchTodayPlan(): Promise<BackendMealPlan | null> {
+  const res = await apiRequest<{ data: BackendMealPlan | null }>(`/meal-plans/today?date=${todayISO()}`);
+  return res.data;
 }
 
-export async function createTodayPlan(): Promise<void> {
-  const today = new Date().toISOString().split("T")[0];
-  await apiRequest("/meal-plans/create-plan", {
+export async function fetchTodaysMeals(): Promise<TodaysMeals> {
+  const plan = await fetchTodayPlan();
+  if (!plan) return { breakfast: [], lunch: [], dinner: [] };
+  return mapMealPlan(plan);
+}
+
+// Returns today's plan, creating it if there isn't one yet.
+export async function createTodayPlan(): Promise<BackendMealPlan> {
+  const res = await apiRequest<{ data: BackendMealPlan }>("/meal-plans/create-plan", {
     method: "POST",
-    body: { date: today },
+    body: { date: todayISO() },
   });
+  return res.data;
 }
 
 export async function addMealToToday(recipeId: string, mealType: string): Promise<void> {
-  const today = new Date().toISOString().split("T")[0];
-
-  // Ensure a plan exists for today first.
-  let plan = await apiRequest<{ data: BackendMealPlan | null }>("/meal-plans/today");
-  if (!plan.data) {
-    await createTodayPlan();
-    plan = await apiRequest<{ data: BackendMealPlan | null }>("/meal-plans/today");
-  }
-  if (!plan.data) throw new Error("Could not create a meal plan for today");
-
-  await apiRequest(`/meal-plans/${plan.data._id}/update`, {
+  const plan = await createTodayPlan();
+  await apiRequest(`/meal-plans/${plan._id}/update`, {
     method: "POST",
-    body: { date: today, mealType, recipeId },
+    body: { mealType, recipeId },
   });
 }
 
 export async function removeMealFromToday(mealEntryId: string): Promise<void> {
-  const plan = await apiRequest<{ data: BackendMealPlan | null }>("/meal-plans/today");
-  if (!plan.data) return;
-  const meal = (plan.data.meals || []).find((m) => m._id === mealEntryId);
-  if (!meal) return;
-  await apiRequest(`/meal-plans/${plan.data._id}/meals/${meal._id}`, {
+  const plan = await fetchTodayPlan();
+  const meal = plan?.meals.find((m) => m._id === mealEntryId);
+  if (!plan || !meal) return;
+  await apiRequest(`/meal-plans/${plan._id}/meals/${meal._id}`, {
     method: "DELETE",
   });
 }
 
+// The backend also removes the recipe from every meal plan.
 export async function deleteRecipe(recipeId: string): Promise<void> {
-  const todayRes = await apiRequest<{ success: boolean; data: BackendMealPlan | null }>("/meal-plans/today");
-  const todayPlan = todayRes.data;
-
-  const collectHits = (plan: BackendMealPlan | null | undefined) =>
-    (plan?.meals || []).filter((m) => {
-      const rid = typeof m.recipeId === "string" ? m.recipeId : (m.recipeId as BackendRecipe)?._id;
-      return rid === recipeId;
-    });
-
-  let hits = collectHits(todayPlan);
-  let hitPlans: Array<{ planId: string; mealId: string }> = hits.map((m) => ({
-    planId: todayPlan!._id,
-    mealId: m._id,
-  }));
-
-  if (hits.length === 0) {
-    const allPlansRes = await apiRequest<{
-      success: boolean;
-      mealPlans?: BackendMealPlan[];
-      data?: BackendMealPlan[];
-    }>("/meal-plans");
-    const plans: BackendMealPlan[] = allPlansRes.mealPlans ?? allPlansRes.data ?? [];
-    for (const p of plans) {
-      for (const meal of collectHits(p)) {
-        hitPlans.push({ planId: p._id, mealId: meal._id });
-      }
-    }
-  }
-
-  for (const { planId, mealId } of hitPlans) {
-    await apiRequest(`/meal-plans/${planId}/meals/${mealId}`, { method: "DELETE" });
-  }
-
   await apiRequest(`/recipes/${recipeId}`, { method: "DELETE" });
 }
 
@@ -223,7 +187,7 @@ export async function toggleRecipeVisibility(recipeId: string, isPublic: boolean
 export async function generateRecipe(prompt: string): Promise<Recipe> {
   const data = await apiRequest<{ success: boolean; data: BackendMealPlan }>("/ai/generate-recipe", {
     method: "POST",
-    body: { prompt },
+    body: { prompt, date: todayISO() },
   });
   const meals = data.data?.meals || [];
   const latest = meals[meals.length - 1];

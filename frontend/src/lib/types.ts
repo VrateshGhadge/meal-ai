@@ -39,8 +39,3 @@ export interface AuthResponse {
   message?: string;
   data: { token: string; user: User };
 }
-
-export interface ApiError {
-  message: string;
-  status?: number;
-}

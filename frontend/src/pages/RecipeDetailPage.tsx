@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Globe, Lock, Plus, X } from "lucide-react";
 import { motion } from "motion/react";
-import { apiRequest } from "../api/client";
+import { ApiError, apiRequest } from "../api/client";
 import { addMealToToday, deleteRecipe, toggleRecipeVisibility } from "../api/api";
 import type { MealType, Recipe } from "../lib/types";
 import { fadeUp, mealLabel, parseMacro, recipeImageUrl } from "../lib/format";
@@ -41,9 +41,7 @@ export function RecipeDetailPage() {
   const [deleting, setDeleting] = useState(false);
 
   // Fetch the recipe. When we arrived from Library/Today the full object is in
-  // location.state (instant paint); on a hard refresh / deep link we load the
-  // recipe list (owned + public, which is every recipe this user can view) and
-  // find it by id — the backend exposes no single-recipe GET.
+  // location.state (instant paint); on a hard refresh / deep link we load it.
   useEffect(() => {
     window.scrollTo(0, 0);
     if (!id) {
@@ -59,15 +57,19 @@ export function RecipeDetailPage() {
     let cancelled = false;
     setStatus("loading");
     setError(null);
-    apiRequest<{ success: boolean; data: Recipe[] }>("/recipes")
+    apiRequest<{ success: boolean; data: Recipe }>(`/recipes/${encodeURIComponent(id)}`)
       .then((res) => {
         if (cancelled) return;
-        const found = (res.data ?? []).find((r) => r._id === id) ?? null;
-        setRecipe(found);
-        setStatus(found ? "ready" : "notfound");
+        setRecipe(res.data);
+        setStatus("ready");
       })
       .catch((e) => {
         if (cancelled) return;
+        // 400 is an ID that can't exist, such as a mistyped link.
+        if (e instanceof ApiError && (e.status === 404 || e.status === 400)) {
+          setStatus("notfound");
+          return;
+        }
         setError(e instanceof Error ? e.message : "Failed to load recipe");
         setStatus("error");
       });

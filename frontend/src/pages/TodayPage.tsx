@@ -28,7 +28,9 @@ export function TodayPage() {
   const fetchToday = useCallback(async () => {
     setLoadError(null);
     try {
-      const data = await apiRequest<{ success: boolean; data: MealPlan | null }>("/meal-plans/today");
+      const data = await apiRequest<{ success: boolean; data: MealPlan | null }>(
+        `/meal-plans/today?date=${todayISO()}`,
+      );
       setPlan(data.data ?? null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Failed to load today");

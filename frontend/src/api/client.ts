@@ -1,5 +1,14 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -32,7 +41,7 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data?.msg || data?.message || `Request failed (${response.status})`);
+    throw new ApiError(data?.message || data?.msg || `Request failed (${response.status})`, response.status);
   }
 
   return data as T;

@@ -4,8 +4,10 @@ import { Sparkles, ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
 import { apiRequest } from "../api/client";
 import type { MealPlan } from "../lib/types";
-import { fadeUp } from "../lib/format";
+import { fadeUp, todayISO } from "../lib/format";
 import { useToast } from "../hooks/useToast";
+
+const MAX_PROMPT = 500; // the backend refuses longer prompts
 
 const CHIPS = [
   { label: "Dinner", append: "dinner" },
@@ -22,6 +24,12 @@ export function CreatePage() {
   const navigate = useNavigate();
   const { show } = useToast();
 
+  const appendToPrompt = (text: string) =>
+    setPrompt((p) => {
+      const next = p ? `${p} ${text}` : text;
+      return next.length <= MAX_PROMPT ? next : p;
+    });
+
   const handleGenerate = async () => {
     if (!prompt.trim() || generating) return;
     setGenerating(true);
@@ -29,7 +37,7 @@ export function CreatePage() {
     try {
       await apiRequest<{ success: boolean; data: MealPlan }>("/ai/generate-recipe", {
         method: "POST",
-        body: { prompt: prompt.trim() },
+        body: { prompt: prompt.trim(), date: todayISO() },
       });
       show("Recipe created and added to today!", "success");
       navigate("/today");
@@ -68,7 +76,7 @@ export function CreatePage() {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="I have chicken, rice, broccoli and eggs…"
-            maxLength={500}
+            maxLength={MAX_PROMPT}
             aria-invalid={!!error}
             aria-describedby={error ? "create-error create-hint" : "create-hint"}
             className="min-h-[132px] w-full resize-none bg-transparent text-[15px] leading-relaxed placeholder:text-muted-foreground/60 focus:outline-none"
@@ -80,14 +88,14 @@ export function CreatePage() {
                 <button
                   key={chip.label}
                   disabled={generating}
-                  onClick={() => setPrompt((p) => (p ? `${p} ${chip.append}` : chip.append))}
+                  onClick={() => appendToPrompt(chip.append)}
                   className="rounded-full border border-border bg-secondary/40 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:border-foreground/15 hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {chip.label}
                 </button>
               ))}
             </div>
-            <span id="create-hint" className="text-xs tabular-nums text-muted-foreground shrink-0">{prompt.length}/500</span>
+            <span id="create-hint" className="text-xs tabular-nums text-muted-foreground shrink-0">{prompt.length}/{MAX_PROMPT}</span>
           </div>
         </div>
 
