@@ -344,7 +344,7 @@ async function fetchUnsplashPhoto(photoQuery, recipeTitle = "") {
 
 // --- Paid / optional AI image generation (only used if a funded key exists) ---
 const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
-const IMAGE_MODEL = process.env.IMAGE_MODEL || "google/gemini-2.5-flash-image";
+const IMAGE_MODEL = process.env.IMAGE_MODEL || "minimax/minimax-m3-image:free";
 const IMAGE_TIMEOUT = 45000; // Image models can take longer than text models.
 
 function buildDishImagePrompt(title, ingredients = [], mealType = "") {
