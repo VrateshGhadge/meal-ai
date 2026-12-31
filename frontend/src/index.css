@@ -1,25 +1,44 @@
 @import 'tailwindcss';
 
 @theme inline {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
 
-  --color-background: #fcfaf8;
-  --color-foreground: #141413;
+  /* Text and surfaces */
+  --color-ink: #14271f;
+  --color-ink-hover: #29473a;
+  --color-ink-tab: #42544c;
+  --color-ink-muted: #50625a;
+  --color-mist: #f1f5fa;
+  --color-mist-hover: #e2eaf4;
+  --color-ice: #eef4fb;
+  --color-line: #e8edf1;
+  --color-leaf: #5e9a22;
+
+  /* Each meal has a pale tint and a stronger dot */
+  --color-breakfast: #fcebdc;
+  --color-breakfast-dot: #f2a065;
+  --color-lunch: #e3effb;
+  --color-lunch-dot: #5fa6ec;
+  --color-dinner: #e8e7f6;
+  --color-dinner-dot: #5a62a6;
+
+  /* Old names, used by pages that aren't redesigned yet */
+  --color-background: #ffffff;
+  --color-foreground: #14271f;
   --color-card: #ffffff;
-  --color-card-foreground: #141413;
-  --color-primary: #1a3329;
-  --color-primary-foreground: #fcfaf8;
-  --color-primary-soft: #e8ebe8;
-  --color-secondary: #f3efea;
-  --color-secondary-foreground: #141413;
-  --color-muted: #ece9e6;
-  --color-muted-foreground: #6b6560;
-  --color-border: #e7e2dd;
-  --color-accent: #c9a86a;
-  --color-accent-foreground: #141413;
-  --color-destructive: #b42318;
+  --color-card-foreground: #14271f;
+  --color-primary: #14271f;
+  --color-primary-foreground: #ffffff;
+  --color-primary-soft: #e6f2d0;
+  --color-secondary: #f1f5fa;
+  --color-secondary-foreground: #14271f;
+  --color-muted: #e8edf1;
+  --color-muted-foreground: #50625a;
+  --color-border: #e8edf1;
+  --color-accent: #f2a065;
+  --color-accent-foreground: #14271f;
+  --color-destructive: #a33125;
   --color-destructive-foreground: #ffffff;
 
   --text-micro: 0.6875rem;
@@ -40,64 +59,73 @@
 }
 
 * {
-  border-color: var(--color-border);
+  border-color: var(--color-line);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 html,
 body,
 #root {
-  height: 100%;
-}
-
-html {
-  scroll-behavior: smooth;
-  scrollbar-gutter: stable;
+  min-height: 100%;
 }
 
 body {
-  background: var(--color-background);
-  color: var(--color-foreground);
+  background: #ffffff;
+  color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
-
-h1, h2, h3 {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  color: var(--color-primary);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: 3px solid #2f62d9;
+  outline-offset: 3px;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-weight: 500;
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, opacity 0.2s;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-dark {
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+  .btn-dark:hover {
+    background: var(--color-ink-hover);
+  }
+  .btn-light {
+    background: #ffffff;
+    color: var(--color-ink);
+  }
+  .btn-light:hover {
+    background: var(--color-ice);
+  }
+  .link {
+    text-underline-offset: 6px;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-muted-foreground);
+/* The plate rising over the hills when the landing page opens */
+@keyframes sunrise {
+  from {
+    transform: translateY(46%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
