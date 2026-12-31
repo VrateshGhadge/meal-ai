@@ -74,6 +74,7 @@ JWT_SECRET=something-long-and-random
 OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free
 APP_URL=http://localhost:3000
+AI_DAILY_LIMIT=10   # optional: AI recipes per user per day
 ```
 
 Create `frontend/.env` pointing at the backend:
@@ -106,11 +107,12 @@ meal-planner/
 │   └── src/
 │       ├── config/          # DB connection
 │       ├── controllers/     # Route logic (auth, recipes, meal plans, AI)
-│       ├── middleware/      # Auth middleware
+│       ├── middleware/      # Auth, validation, rate limits, error handling
 │       ├── models/          # Mongoose schemas
 │       ├── routes/          # Express routes
-│       ├── scripts/         # Seed / cleanup scripts
-│       ├── utils/           # Ingredient matching, etc.
+│       ├── scripts/         # Seed / cleanup / repair scripts
+│       ├── services/        # AI generation, recipe photos, meal plan updates
+│       ├── utils/           # Shared helpers
 │       └── validation/      # Request validators
 │
 └── frontend/
@@ -131,10 +133,11 @@ meal-planner/
 
 **Recipes**
 - `GET /api/recipes`
+- `GET /api/recipes/:recipeId`
 - `DELETE /api/recipes/:recipeId`
 
 **Meal Plans**
-- `GET /api/meal-plans/today`
+- `GET /api/meal-plans/today?date=YYYY-MM-DD`
 - `POST /api/meal-plans/create-plan`
 - `POST /api/meal-plans/:mealPlanId/update`
 - `DELETE /api/meal-plans/:planId/meals/:mealId`

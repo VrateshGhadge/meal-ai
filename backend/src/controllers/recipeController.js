@@ -1,72 +1,24 @@
-const Recipe = require('../models/recipe')
+const Recipe = require('../models/recipe');
+const HttpError = require('../utils/HttpError');
+const { visibleTo, findOwnRecipe } = require('../services/recipeService');
+const { removeRecipeFromPlans } = require('../services/mealPlanService');
 
 async function getAllRecipes(req, res) {
-    try {
-        const userId = req.user.id || req.user._id;
-
-        // Fetch recipes that are either:
-        // 1. Owned by the user
-        // 2. OR marked as Public (System/AI generated)
-        const recipes = await Recipe.find({
-            $or: [
-                { user: userId },
-                { isPublic: true }
-            ]
-        }).sort({ createdAt: -1 }); // Newest first
-
-        res.status(200).json({
-            success: true,
-            data: recipes
-        });
-
-    } catch (error) {
-        console.error("Fetch Recipes Error:", error);
-        res.status(500).json({ success: false, message: "Server Error" });
-    }
-};
-
-
-
-async function deleteRecipe(req, res) {
-  try {
-    const userId = req.user.id || req.user._id;
-    const { recipeId } = req.params;
-    
-    // Find recipe and verify ownership
-    const recipe = await Recipe.findById(recipeId);
-    
-    if (!recipe) {
-      return res.status(404).json({ 
-        success: false, 
-        msg: "Recipe not found" 
-      });
-    }
-    
-    // Check if user owns this recipe
-    if (recipe.user.toString() !== userId.toString()) {
-      return res.status(403).json({ 
-        success: false, 
-        msg: "You can only delete your own recipes" 
-      });
-    }
-    
-    await Recipe.findByIdAndDelete(recipeId);
-    
-    res.json({ 
-      success: true, 
-      msg: "Recipe deleted successfully" 
-    });
-    
-  } catch (err) {
-    console.error("Delete Recipe Error:", err);
-    res.status(500).json({ 
-      success: false, 
-      msg: "Server Error" 
-    });
-  }
+    const recipes = await Recipe.find(visibleTo(req.userId)).sort({ createdAt: -1 }); // Newest first
+    res.json({ success: true, data: recipes });
 }
 
-module.exports = {
-  getAllRecipes,
-  deleteRecipe  
-};
+async function getRecipe(req, res) {
+    const recipe = await Recipe.findOne({ _id: req.valid.params.recipeId, ...visibleTo(req.userId) });
+    if (!recipe) throw new HttpError(404, 'Recipe not found');
+    res.json({ success: true, data: recipe });
+}
+
+async function deleteRecipe(req, res) {
+    const recipe = await findOwnRecipe(req.valid.params.recipeId, req.userId);
+    await recipe.deleteOne();
+    await removeRecipeFromPlans(recipe._id);
+    res.json({ success: true, message: 'Recipe deleted successfully' });
+}
+
+module.exports = { getAllRecipes, getRecipe, deleteRecipe };

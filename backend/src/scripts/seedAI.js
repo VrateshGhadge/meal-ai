@@ -1,7 +1,7 @@
+require('dotenv').config(); // before the AI service, which reads the API key when it loads
 const mongoose = require('mongoose');
 const Recipe = require('../models/recipe');
-const { generateRecipeData } = require('../controllers/aiController');
-require('dotenv').config();
+const { generateRecipeData } = require('../services/aiService');
 
 require('./confirmWipe')('ALL recipes');
 

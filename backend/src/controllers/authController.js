@@ -1,94 +1,38 @@
-const { signupSchema, loginSchema } = require('../validation/authValidator');
 const User = require('../models/user');
 const jwt = require('jsonwebtoken');
+const HttpError = require('../utils/HttpError');
+
+const SESSION_LENGTH = '7d';
+
+function sendSession(res, status, message, user) {
+  const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: SESSION_LENGTH });
+  const { password: _, ...userWithoutPassword } = user.toObject();
+  res.status(status).json({ success: true, message, data: { token, user: userWithoutPassword } });
+}
 
 async function registerUser(req, res) {
+  const { username, email, password } = req.valid.body;
+
+  let user;
   try {
-    const result = signupSchema.safeParse(req.body);
-    if (!result.success) {
-      return res.status(400).json({
-        msg: "Validation failed",
-        error: result.error
-      });
-    }
-
-    const { username, email, password } = result.data;
-
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(409).json({ msg: "User already exist" });
-    }
-
-    const newUser = new User({ username, email, password });
-    await newUser.save();
-
-    const token = jwt.sign(
-      { id: newUser._id, email: newUser.email },
-      process.env.JWT_SECRET,
-      { expiresIn: "1h" }
-    );
-
-    const { password: _, ...userWithoutPassword } = newUser.toObject();
-
-    res.status(201).json({
-      success: true,
-      msg: "User created successfully",
-      data: { token, user: userWithoutPassword }
-    });
-
+    user = await User.create({ username, email, password });
   } catch (err) {
-    if (err.code === 11000) {
-      const msg = err.keyPattern?.username ? "Username already taken" : "User already exist";
-      return res.status(409).json({ msg });
-    }
-
-    res.status(500).json({
-      msg: "Something went wrong",
-      error: err.message
-    });
+    if (err.code !== 11000) throw err;
+    throw new HttpError(409, err.keyPattern?.username ? 'Username already taken' : 'User already exists');
   }
+
+  sendSession(res, 201, 'User created successfully', user);
 }
 
 async function loginUser(req, res) {
-  try {
-    const { email, password } = loginSchema.parse(req.body);
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({ msg: "Invalid credentials" });
-    }
+  const { email, password } = req.valid.body;
 
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({ msg: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: "1h" }
-    );
-
-    const { password: _, ...userWithoutPassword } = user.toObject();
-
-    res.json({
-      success: true,
-      message: "Logged in successfully",
-      data: { user: userWithoutPassword, token }
-    });
-
-  } catch (err) {
-    if (err.name === "ZodError") {
-      return res.status(400).json({
-        msg: "Validation failed",
-        errors: err.issues.map(e => e.message)
-      });
-    }
-
-    res.status(500).json({
-      msg: "Something went wrong",
-      error: err.message
-    });
+  const user = await User.findOne({ email });
+  if (!user || !await user.comparePassword(password)) {
+    throw new HttpError(401, 'Invalid credentials');
   }
+
+  sendSession(res, 200, 'Logged in successfully', user);
 }
 
 module.exports = {

@@ -35,4 +35,12 @@ const mealPlanSchema = new Schema({
 
 mealPlanSchema.index({ userId: 1, date: 1 }, { unique: true });
 
-module.exports = mongoose.model('MealPlan', mealPlanSchema);
+const MealPlan = mongoose.model('MealPlan', mealPlanSchema);
+
+// Without this index a user can end up with two plans for one day. MongoDB won't
+// create it while duplicates exist.
+MealPlan.on('index', (err) => {
+    if (err) console.error('Meal plan index is missing. Run src/scripts/repairMealPlans.js.', err.message);
+});
+
+module.exports = MealPlan;
