@@ -247,7 +247,8 @@ async function fetchUnsplashResults(photoQuery) {
       return [];
     }
     const data = await response.json();
-    const photos = data?.results || [];
+    // Unsplash+ photos need a paid licence.
+    const photos = (data?.results || []).filter((p) => !p.premium && !p.plus);
     if (photos.length === 0) {
       console.warn(`Unsplash search returned no photos for: ${photoQuery}`);
     }
