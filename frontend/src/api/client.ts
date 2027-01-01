@@ -2,6 +2,19 @@ import { clearSession, savedToken } from "../auth/session";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
 
+// The server goes to sleep after 15 minutes without visitors, and then needs several seconds to start.
+const AWAKE_FOR = 10 * 60 * 1000;
+let lastWake = -Infinity;
+
+/** Starts the server in the background, so it's ready by the time someone has typed their password. */
+export function wakeServer() {
+  if (Date.now() - lastWake < AWAKE_FOR) return;
+  lastWake = Date.now();
+  fetch(API_BASE_URL.replace(/\/api\/?$/, "/health"), { mode: "no-cors" }).catch(() => {
+    lastWake = -Infinity; // it didn't get through, so the next call may try again
+  });
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,

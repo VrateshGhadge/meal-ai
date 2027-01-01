@@ -1,6 +1,7 @@
+import { useEffect, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
+import { wakeServer } from "../api/client";
 import { useAuth } from "./AuthContext";
-import type { ReactNode } from "react";
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { token, loggedOut } = useAuth();
@@ -10,6 +11,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
 export function GuestGuard({ children }: { children: ReactNode }) {
   const { token } = useAuth();
+  useEffect(() => {
+    if (!token) wakeServer();
+  }, [token]);
   if (token) return <Navigate to="/today" replace />;
   return <>{children}</>;
 }

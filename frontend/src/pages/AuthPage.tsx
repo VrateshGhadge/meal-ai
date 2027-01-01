@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError, wakeServer } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { BowlBuddy, useWatchPointer, type Mood } from "../components/BowlBuddy";
 import { Hills, Sky } from "../components/Sky";
@@ -50,10 +50,12 @@ export function AuthPage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [focused, setFocused] = useState<Field | null>(null);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const { login, register } = useAuth();
   const { show } = useToast();
   const pageRef = useWatchPointer<HTMLDivElement>();
   const formRef = useRef<HTMLFormElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   useTitle(creating ? "Create account" : "Sign in");
 
   const hasErrors = Object.values(errors).some(Boolean);
@@ -63,8 +65,20 @@ export function AuthPage() {
   // clears its error, which must not move the focus on to the next one.
   const [attempts, setAttempts] = useState(0);
   useEffect(() => {
-    if (attempts) formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+    if (!attempts) return;
+    const wrong = formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    (wrong ?? submitRef.current)?.focus();
   }, [attempts]);
+
+  // Say why it's taking long, instead of leaving people to wonder if it's stuck.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [busy]);
 
   const switchTo = (next: boolean) => {
     setCreating(next);
@@ -82,6 +96,7 @@ export function AuthPage() {
     }
 
     setBusy(true);
+    setFocused(null); // the fields are locked now, and a locked field doesn't report losing the focus
     try {
       const email = values.email.trim();
       if (creating) await register(values.username.trim(), email, values.password);
@@ -106,7 +121,10 @@ export function AuthPage() {
       setValues((v) => ({ ...v, [name]: value }));
       setErrors((current) => ({ ...current, [name]: undefined }));
     },
-    onFocus: () => setFocused(name),
+    onFocus: () => {
+      setFocused(name);
+      wakeServer(); // in case the page was left open long enough for the server to go back to sleep
+    },
     onBlur: () => setFocused(null),
   });
 
@@ -145,9 +163,10 @@ export function AuthPage() {
                 key={String(option)}
                 type="button"
                 aria-pressed={creating === option}
+                disabled={busy}
                 onClick={() => switchTo(option)}
-                className={`relative min-h-[50px] cursor-pointer rounded-[26px] px-1.5 py-px font-medium transition-colors duration-300 ease-[ease] ${
-                  creating === option ? "text-white" : "text-ink-tab hover:text-ink"
+                className={`relative min-h-[50px] cursor-pointer rounded-[26px] px-1.5 py-px font-medium transition-colors duration-300 ease-[ease] disabled:cursor-default ${
+                  creating === option ? "text-white" : "text-ink-tab enabled:hover:text-ink disabled:opacity-60"
                 }`}
               >
                 {option ? "Create account" : "Sign in"}
@@ -155,36 +174,45 @@ export function AuthPage() {
             ))}
           </div>
 
-          <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-[18px] px-[18px] pt-[26px]">
-            <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.04em]">
-              {creating ? "Set up your account" : "Welcome back"}
-            </h1>
-            {creating && (
-              <div className="animate-pop">
-                <TextField
-                  label="Username"
-                  type="text"
-                  autoComplete="username"
-                  hint="At least 3 characters"
-                  {...field("username")}
-                />
-              </div>
-            )}
-            <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
-            <TextField
-              label="Password"
-              type="password"
-              autoComplete={creating ? "new-password" : "current-password"}
-              hint={creating ? "At least 6 characters" : undefined}
-              {...field("password")}
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-dark btn-lg mt-1 w-full disabled:opacity-70"
-            >
-              {busy ? (creating ? "Creating account…" : "Signing in…") : creating ? "Create account" : "Sign in"}
-            </button>
+          <form ref={formRef} noValidate onSubmit={submit} className="px-[18px] pt-[26px]">
+            <fieldset disabled={busy} className="flex min-w-0 flex-col gap-[18px]">
+              <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.04em]">
+                {creating ? "Set up your account" : "Welcome back"}
+              </h1>
+              {creating && (
+                <div className="animate-pop">
+                  <TextField
+                    label="Username"
+                    type="text"
+                    autoComplete="username"
+                    hint="At least 3 characters"
+                    {...field("username")}
+                  />
+                </div>
+              )}
+              <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
+              <TextField
+                label="Password"
+                type="password"
+                autoComplete={creating ? "new-password" : "current-password"}
+                hint={creating ? "At least 6 characters" : undefined}
+                {...field("password")}
+              />
+              <button
+                ref={submitRef}
+                type="submit"
+                className="btn btn-dark btn-lg mt-1 w-full disabled:opacity-70"
+              >
+                {busy ? (creating ? "Creating account…" : "Signing in…") : creating ? "Create account" : "Sign in"}
+              </button>
+            </fieldset>
+            <p role="status" className="text-center text-base leading-[1.35] text-balance text-ink-muted">
+              {slow && (
+                <span className="block animate-pop pt-3.5">
+                  Still working. If our server was asleep, this can take up to a minute.
+                </span>
+              )}
+            </p>
           </form>
         </div>
       </main>
@@ -225,7 +253,7 @@ function TextField({ label, name, type, hint, error, onChange, ...input }: TextF
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={!!error}
           aria-describedby={note}
-          className={`h-[54px] w-full rounded-[20px] border-2 bg-mist pl-[18px] transition-colors focus:bg-mist-hover ${
+          className={`h-[54px] w-full rounded-[20px] border-2 bg-mist pl-[18px] transition-[background-color,border-color,opacity] focus:bg-mist-hover disabled:opacity-60 ${
             isPassword ? "pr-[76px]" : "pr-[18px]"
           } ${error ? "border-[#B3372B]" : "border-transparent"}`}
           {...input}
@@ -236,7 +264,7 @@ function TextField({ label, name, type, hint, error, onChange, ...input }: TextF
             aria-label={visible ? "Hide password" : "Show password"}
             onMouseDown={(e) => e.preventDefault()} // keeps the cursor in the field
             onClick={() => setVisible((v) => !v)}
-            className="btn absolute top-[5px] right-[5px] h-11 rounded-[16px] px-3.5 text-base text-ink-tab hover:bg-white/70"
+            className="btn absolute top-[5px] right-[5px] h-11 rounded-[16px] px-3.5 text-base text-ink-tab enabled:hover:bg-white/70 disabled:opacity-60"
           >
             {visible ? "Hide" : "Show"}
           </button>
