@@ -92,16 +92,18 @@ export function Hero() {
   const meal = MEALS[active];
   const isNight = active === 2;
 
-  // As the page scrolls, the plate sets behind the hills and the headline lifts away.
+  // As the page scrolls, the headline lifts away. The plate stays where it is.
   const still = useReducedMotion();
   const { scrollY } = useScroll();
-  const sunY = useTransform(scrollY, [0, 900], [0, 230]);
-  const sunRotate = useTransform(scrollY, [0, 900], [0, 26]);
   const textY = useTransform(scrollY, [60, 620], [0, -70]);
   const textOpacity = useTransform(scrollY, [60, 620], [1, 0.2]);
 
   return (
-    <section id="top" className="relative h-[1100px] overflow-hidden">
+    // As tall as the window, so the meal buttons are in view before any scrolling
+    <section
+      id="top"
+      className="relative h-(--hero) overflow-hidden [--hero:clamp(620px,100svh,1000px)] max-[360px]:[--hero:clamp(720px,100svh,1000px)]"
+    >
       {MEALS.map((m, i) => (
         <div
           key={m.label}
@@ -115,51 +117,32 @@ export function Hero() {
         </div>
       ))}
 
-      <motion.div
-        className="absolute left-1/2 top-[578px] -ml-[calc(var(--sun)/2)] aspect-square w-(--sun) [--sun:clamp(330px,39vw,580px)]"
-        style={still ? undefined : { y: sunY, rotate: sunRotate }}
-      >
-        <div
-          className="absolute inset-0 transition-transform duration-[1300ms] ease-[cubic-bezier(.3,.7,.2,1)]"
-          style={{ transform: meal.tilt }}
-        >
-          <div className="absolute inset-0 animate-[sunrise_1.5s_cubic-bezier(.2,.8,.2,1)]">
-            <div
-              aria-hidden
-              className="absolute -inset-[34%] rounded-full bg-[radial-gradient(circle,rgba(255,247,226,0.95)_38%,rgba(255,238,205,0.45)_54%,rgba(255,238,205,0)_70%)]"
-            />
-            {MEALS.map((m, i) => (
-              <img
-                key={m.label}
-                src={m.image}
-                alt={i === active ? `${m.name}, seen from above` : ""}
-                className={`absolute max-w-none ${m.imageClass} ${FADE}`}
-                style={{ opacity: i === active ? 1 : 0 }}
+      <div className={`relative transition-colors duration-[900ms] ease-[ease] ${isNight ? "text-white" : "text-ink"}`}>
+        {/* Hangs just below the buttons, and rises from behind the hills */}
+        <div className="absolute top-full left-1/2 mt-7 -ml-[calc(var(--sun)/2)] aspect-square w-(--sun) [--sun:clamp(330px,39vw,580px)]">
+          <div
+            className="absolute inset-0 transition-transform duration-[1300ms] ease-[cubic-bezier(.3,.7,.2,1)]"
+            style={{ transform: meal.tilt }}
+          >
+            <div className="absolute inset-0 animate-[sunrise_1.5s_cubic-bezier(.2,.8,.2,1)]">
+              <div
+                aria-hidden
+                className="absolute -inset-[34%] rounded-full bg-[radial-gradient(circle,rgba(255,247,226,0.95)_38%,rgba(255,238,205,0.45)_54%,rgba(255,238,205,0)_70%)]"
               />
-            ))}
+              {MEALS.map((m, i) => (
+                <img
+                  key={m.label}
+                  src={m.image}
+                  alt={i === active ? `${m.name}, seen from above` : ""}
+                  className={`absolute max-w-none ${m.imageClass} ${FADE}`}
+                  style={{ opacity: i === active ? 1 : 0 }}
+                />
+              ))}
+            </div>
           </div>
         </div>
-      </motion.div>
 
-      {MEALS.map((m, i) => (
-        <svg
-          key={m.label}
-          aria-hidden
-          viewBox="0 0 1440 380"
-          preserveAspectRatio="none"
-          className={`absolute bottom-0 left-0 h-[380px] w-full ${FADE}`}
-          style={{ opacity: i === active ? 1 : 0 }}
-        >
-          <Hills meal={m} index={i} />
-        </svg>
-      ))}
-      <div
-        aria-hidden
-        className="absolute inset-x-0 bottom-0 h-[210px] bg-[linear-gradient(to_top,#FFFFFF_6%,rgba(255,255,255,0.72)_38%,rgba(255,255,255,0))]"
-      />
-
-      <div className={`relative transition-colors duration-[900ms] ease-[ease] ${isNight ? "text-white" : "text-ink"}`}>
-        <header className="mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-6 py-[22px]">
+        <header className="relative mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-6 py-[22px]">
           <a href="#top" aria-label="MealAI home">
             <img src={isNight ? "/logo-light.svg" : "/logo.svg"} alt="" className="h-10 w-[161px]" />
           </a>
@@ -177,27 +160,44 @@ export function Hero() {
         </header>
 
         <motion.div
-          className="mx-auto flex max-w-[860px] flex-col items-center gap-6 px-6 pt-[72px] text-center"
+          className="relative mx-auto flex max-w-[860px] flex-col items-center gap-[clamp(18px,2.6svh,24px)] px-6 pt-[clamp(20px,4.5svh,72px)] text-center"
           style={still ? undefined : { y: textY, opacity: textOpacity }}
         >
-          <h1 className="text-[clamp(46px,6.3vw,90px)] leading-none font-medium tracking-[-0.045em] text-balance">
+          <h1 className="text-[clamp(46px,min(6.3vw,10.4svh),90px)] leading-none font-medium tracking-[-0.045em] text-balance">
             Plan what you’ll eat today.
           </h1>
-          <p className="max-w-[500px] text-xl leading-[1.45] text-balance">
-            Choose recipes for breakfast, lunch and dinner, or get a new one from what’s in your kitchen. MealAI adds up the calories.
+          <p className="text-xl leading-[1.45] text-balance">
+            Pick recipes or have AI write one, and see the day’s calories.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-1.5">
-            <Link to="/login" className="btn btn-dark btn-lg">
+            <Link to="/login" className="btn btn-dark btn-lg max-[480px]:px-5 max-[480px]:text-base">
               Plan my day
             </Link>
-            <a href="#features" className="btn btn-light btn-lg">
+            <a href="#features" className="btn btn-light btn-lg max-[480px]:px-5 max-[480px]:text-base">
               See how it works
             </a>
           </div>
         </motion.div>
       </div>
 
-      <div className="absolute bottom-[74px] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col gap-4 rounded-[30px] bg-white px-2 pt-5 pb-2 shadow-[0_24px_60px_-20px_rgba(32,52,92,0.35)]">
+      {MEALS.map((m, i) => (
+        <svg
+          key={m.label}
+          aria-hidden
+          viewBox="0 0 1440 380"
+          preserveAspectRatio="none"
+          className={`absolute bottom-0 left-0 h-[calc(var(--hero)*0.3)] w-full ${FADE}`}
+          style={{ opacity: i === active ? 1 : 0 }}
+        >
+          <Hills meal={m} index={i} />
+        </svg>
+      ))}
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-[calc(var(--hero)*0.19)] bg-[linear-gradient(to_top,#FFFFFF_6%,rgba(255,255,255,0.72)_38%,rgba(255,255,255,0))]"
+      />
+
+      <div className="absolute bottom-7 left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col gap-3 rounded-[30px] bg-white px-2 pt-4 pb-2 shadow-[0_12px_32px_-16px_rgba(32,52,92,0.4)]">
         <div aria-live="polite" className="flex items-baseline justify-between gap-4 px-4">
           <strong className="text-lg leading-[27px] font-semibold tracking-[-0.02em]">{meal.name}</strong>
           <span className="flex-none text-base text-ink-muted">{meal.kcal} kcal</span>
