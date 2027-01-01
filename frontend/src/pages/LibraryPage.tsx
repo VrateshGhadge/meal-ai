@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { apiRequest } from "../api/client";
 import { Notice } from "../components/Notice";
 import { RecipeCard } from "../components/RecipeCard";
@@ -130,17 +129,10 @@ type SearchHeaderProps = {
 };
 
 function SearchHeader({ search, filter, onChange }: SearchHeaderProps) {
-  // The hills sink as the page scrolls.
-  const still = useReducedMotion();
-  const { scrollY } = useScroll();
-  const y = useTransform(scrollY, [0, 420], [0, 90]);
-
   return (
     <section className="relative overflow-hidden rounded-[36px]">
       <Sky time="day" />
-      <motion.div className="absolute inset-0" style={still ? undefined : { y }}>
-        <Hills time="day" className="h-[170px]" />
-      </motion.div>
+      <Hills time="day" className="h-[170px]" />
 
       <div className="relative flex flex-col items-center gap-6 px-4 pt-[clamp(30px,3.6vw,52px)] pb-[clamp(34px,4vw,60px)] text-center">
         <h1 className="text-[clamp(42px,5vw,68px)] leading-none font-medium tracking-[-0.045em] text-balance">
