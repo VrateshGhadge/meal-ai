@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function ActionControl({ action, onDone }: { action: ToastAction; onDone: () => void }) {
-  const look = "link inline-flex min-h-11 flex-none cursor-pointer items-center px-1 font-semibold text-[#C6EB7A]";
+  const look = "link [--line-y:calc(50%+13px)] inline-flex min-h-11 flex-none cursor-pointer items-center px-1 font-semibold text-[#C6EB7A]";
   if ("to" in action) {
     return (
       <Link to={action.to} onClick={onDone} className={look}>
