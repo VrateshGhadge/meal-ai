@@ -16,7 +16,6 @@ export function useEntry(ref: RefObject<HTMLElement | null>, range: [number, num
 
 type RevealProps = {
   as?: "div" | "article" | "section" | "h2";
-  range?: [number, number];
   /** A smaller movement, for the pages people use every day. */
   gentle?: boolean;
   id?: string;
@@ -26,10 +25,10 @@ type RevealProps = {
 };
 
 /** Slides, scales and fades its content in as the page scrolls to it. */
-export function Reveal({ as = "div", gentle, range = [0, gentle ? 1 : 0.8], children, ...rest }: RevealProps) {
+export function Reveal({ as = "div", gentle, children, ...rest }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
-  const shown = useEntry(ref, range, gentle);
+  const shown = useEntry(ref, [0, gentle ? 1 : 0.8], gentle);
   const opacity = useTransform(shown, [0, 1], [0.15, 1]);
   const y = useTransform(shown, [0, 1], [gentle ? 54 : 64, 0]);
   const scale = useTransform(shown, [0, 1], [gentle ? 0.97 : 0.96, 1]);
