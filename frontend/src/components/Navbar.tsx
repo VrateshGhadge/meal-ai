@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
@@ -12,11 +12,17 @@ export function Navbar() {
   const [open, setOpen] = useState<"account" | "menu" | null>(null);
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
+  const headerRef = useRef<HTMLElement>(null);
   const close = () => setOpen(null);
   const toggle = (name: "account" | "menu") => setOpen((current) => (current === name ? null : name));
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Back to the button that opened the menu, which is about to disappear
+      headerRef.current?.querySelector<HTMLElement>("[aria-expanded=true]")?.focus();
+      close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -37,8 +43,27 @@ export function Navbar() {
       );
     });
 
+  const logOutLabel = (
+    <>
+      <svg aria-hidden width="18" height="18" viewBox="0 0 18 18" className="stroke-icon flex-none">
+        <path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H7M11.5 12.5L15 9l-3.5-3.5M15 9H7.5" />
+      </svg>
+      Log out
+    </>
+  );
+
   return (
     <div className="sticky top-3 z-20 mx-[clamp(12px,2.5vw,32px)]">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+        className="btn btn-dark btn-sm sr-only focus:not-sr-only focus:absolute focus:top-2.5 focus:left-2.5 focus:z-10 focus:px-5"
+      >
+        Skip to content
+      </a>
       {open && (
         <button
           type="button"
@@ -48,8 +73,11 @@ export function Navbar() {
           className="fixed inset-0 cursor-default"
         />
       )}
-      <header className="relative mx-auto flex h-16 max-w-[1296px] items-center justify-between gap-5 rounded-[32px] bg-white pr-2.5 pl-5 shadow-[0_10px_34px_-16px_rgba(32,52,92,0.4)]">
-        <Link to="/today" onClick={close} aria-label="MealAI, go to Today" className="flex-none">
+      <header
+        ref={headerRef}
+        className="relative mx-auto flex h-16 max-w-[1296px] items-center justify-between gap-5 rounded-[32px] bg-white pr-2.5 pl-5 shadow-[0_10px_34px_-16px_rgba(32,52,92,0.4)]"
+      >
+        <Link to="/today" onClick={close} aria-label="MealAI, go to Today" className="flex h-11 flex-none items-center">
           <img src="/logo.svg" alt="" className="h-9 w-[145px]" />
         </Link>
 
@@ -86,7 +114,7 @@ export function Navbar() {
         </button>
 
         {open === "account" && (
-          <div className="absolute top-[74px] right-0 hidden w-[230px] animate-pop flex-col gap-1 rounded-[26px] bg-white p-2.5 shadow-[0_24px_60px_-20px_rgba(32,52,92,0.45)] tablet:flex">
+          <div className="absolute top-[74px] right-0 hidden w-[230px] origin-top-right animate-pop flex-col gap-1 rounded-[26px] bg-white p-2.5 shadow-[0_24px_60px_-20px_rgba(32,52,92,0.45)] [animation-duration:.25s] tablet:flex">
             <p className="px-3.5 py-2.5 text-base break-words text-ink-muted">
               Signed in{user && " as "}
               {user && <strong className="font-semibold text-ink">{user.username}</strong>}
@@ -94,20 +122,24 @@ export function Navbar() {
             <button
               type="button"
               onClick={logout}
-              className="btn btn-soft min-h-[46px] justify-start rounded-[18px] px-3.5"
+              className="btn btn-soft-red min-h-[46px] justify-start gap-2.5 rounded-[18px] px-3.5"
             >
-              Log out
+              {logOutLabel}
             </button>
           </div>
         )}
 
         {open === "menu" && (
-          <div className="absolute inset-x-0 top-[74px] flex animate-pop flex-col gap-1 rounded-[32px] bg-white p-3 shadow-[0_24px_60px_-16px_rgba(32,52,92,0.5)] tablet:hidden">
+          <div className="absolute inset-x-0 top-[74px] flex origin-top animate-pop flex-col gap-1 rounded-[32px] bg-white p-3 shadow-[0_24px_60px_-16px_rgba(32,52,92,0.5)] [animation-duration:.25s] tablet:hidden">
             {links("min-h-[60px] justify-start rounded-[22px] px-5 text-2xl leading-normal tracking-[-0.03em]")}
             <div className="flex items-center justify-between gap-3 pt-3.5 pr-2 pb-1 pl-5">
               <span className="min-w-0 truncate text-ink-muted">{user?.username ?? "Signed in"}</span>
-              <button type="button" onClick={logout} className="btn btn-soft min-h-[46px] flex-none rounded-[23px] px-5">
-                Log out
+              <button
+                type="button"
+                onClick={logout}
+                className="btn btn-soft-red min-h-[46px] flex-none gap-2.5 rounded-[23px] px-5"
+              >
+                {logOutLabel}
               </button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { ApiError, apiRequest } from "../api/client";
 import { BowlBuddy, useWatchPointer, type Mood } from "../components/BowlBuddy";
 import { Navbar } from "../components/Navbar";
 import { Hills, Sky, type TimeOfDay } from "../components/Sky";
+import { useTitle } from "../hooks/useTitle";
 import { useToast } from "../hooks/useToast";
 import { PROMPT_DRAFT_KEY, todayISO } from "../lib/format";
 import type { MealPlan } from "../lib/types";
@@ -43,6 +44,7 @@ export function CreatePage() {
   const isOpen = useRef(true);
   const navigate = useNavigate();
   const { show } = useToast();
+  useTitle("Create");
 
   // Keep the text if the user leaves the page or has to sign in again.
   useEffect(() => sessionStorage.setItem(PROMPT_DRAFT_KEY, text), [text]);
@@ -110,7 +112,11 @@ export function CreatePage() {
       ))}
       <Navbar />
 
-      <main className="relative flex flex-1 flex-col items-center justify-center px-3 pt-[26px] pb-[70px] text-center">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="relative flex flex-1 flex-col items-center justify-center px-3 pt-[26px] pb-[70px] text-center outline-none"
+      >
         <div
           className={`transition-[width] duration-[800ms] ease-[cubic-bezier(.3,.9,.3,1)] ${
             writing ? "w-32" : "w-[220px]"
@@ -205,7 +211,7 @@ function PromptCard(props: PromptCardProps) {
       </p>
       {failed && (
         <p role="alert" className="mx-2 mb-3.5 animate-pop rounded-[22px] bg-breakfast px-[18px] py-[13px] text-[#7E271D]">
-          The recipe didn’t come through. Your words are still here, so try again.
+          The recipe didn’t come through. Everything you chose is still here, so try again.
         </p>
       )}
 
@@ -220,7 +226,9 @@ function PromptCard(props: PromptCardProps) {
                 aria-pressed={on}
                 disabled={!on && text.length + words.length + 2 > room}
                 onClick={() => onTogglePick(label)}
-                className={`btn btn-sm px-4 ${on ? "bg-[#C6E58A]" : "bg-mist"}`}
+                className={`btn btn-sm border-2 px-3.5 ${
+                  on ? "border-leaf bg-[#C6E58A]" : "border-transparent bg-mist hover:bg-mist-hover disabled:opacity-55"
+                }`}
               >
                 {label}
               </button>
@@ -233,7 +241,7 @@ function PromptCard(props: PromptCardProps) {
           onClick={onGenerate}
           className="btn btn-dark btn-lg max-w-full flex-[1_0_auto] disabled:opacity-55"
         >
-          {failed ? "Retry" : "Generate recipe"}
+          {failed ? "Try again" : "Generate recipe"}
         </button>
       </div>
     </div>

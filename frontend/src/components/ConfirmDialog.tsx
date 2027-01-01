@@ -30,13 +30,17 @@ export function ConfirmDialog({ title, body, action, onConfirm, onCancel }: Prop
   };
 
   return (
-    <div onKeyDown={onKeyDown} className="fixed inset-0 z-[60] grid place-items-center bg-ink/42 p-4">
+    <div
+      onKeyDown={onKeyDown}
+      onClick={(e) => e.target === e.currentTarget && onCancel()}
+      className="fixed inset-0 z-[60] grid animate-dim place-items-center bg-ink/42 p-4"
+    >
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-body"
-        className="flex w-[min(420px,100%)] animate-pop flex-col gap-2.5 rounded-[36px] bg-white p-[30px] shadow-[0_40px_90px_-30px_rgba(20,39,31,0.6)]"
+        className="flex w-[min(420px,100%)] animate-pop flex-col gap-2.5 [animation-duration:.35s] rounded-[36px] bg-white p-[30px] shadow-[0_40px_90px_-30px_rgba(20,39,31,0.6)]"
       >
         <h2 id="confirm-title" className="text-[28px] leading-[1.12] font-medium tracking-[-0.035em] text-balance">
           {title}

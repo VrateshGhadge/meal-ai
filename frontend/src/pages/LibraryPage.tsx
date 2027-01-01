@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { Notice } from "../components/Notice";
 import { RecipeCard } from "../components/RecipeCard";
 import { Reveal } from "../components/Reveal";
 import { Hills, Sky } from "../components/Sky";
+import { useTitle } from "../hooks/useTitle";
 import { MEALS } from "../lib/meals";
 import type { MealType, Recipe } from "../lib/types";
 
@@ -41,6 +42,7 @@ export function LibraryPage() {
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
 
   const { search, filter, setSearch } = useSearch();
+  useTitle("Recipes");
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -129,6 +131,7 @@ type SearchHeaderProps = {
 };
 
 function SearchHeader({ search, filter, onChange }: SearchHeaderProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <section className="relative overflow-hidden rounded-[36px]">
       <Sky time="day" />
@@ -154,13 +157,29 @@ function SearchHeader({ search, filter, onChange }: SearchHeaderProps) {
               <path d="M14.5 14.5L19 19" />
             </svg>
             <input
+              ref={inputRef}
               id="recipe-search"
               type="search"
               value={search}
               onChange={(e) => onChange(e.target.value, filter)}
               placeholder="Dish or ingredient"
-              className="h-14 w-full rounded-[32px] pr-5 pl-[54px] text-lg"
+              className="h-14 w-full rounded-[32px] pr-14 pl-[54px] text-lg [&::-webkit-search-cancel-button]:hidden"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  onChange("", filter);
+                  inputRef.current?.focus();
+                }}
+                className="btn absolute top-1.5 right-1.5 size-11 rounded-full text-ink-muted hover:bg-mist"
+              >
+                <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" className="stroke-icon">
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            )}
           </div>
           <div
             role="group"
@@ -174,7 +193,7 @@ function SearchHeader({ search, filter, onChange }: SearchHeaderProps) {
                 aria-pressed={filter === type}
                 onClick={() => onChange(search, type)}
                 className={`min-h-12 cursor-pointer rounded-[28px] px-1 text-base font-medium transition-colors duration-300 ease-[ease] ${
-                  filter === type ? "bg-ink text-white" : "text-ink-tab"
+                  filter === type ? "bg-ink text-white" : "text-ink-tab hover:bg-mist-hover"
                 }`}
               >
                 {label}
@@ -212,7 +231,7 @@ function NoMatches({ query, filter, onClear }: NoMatchesProps) {
       text="Try another word, or describe it and let MealAI write the recipe."
     >
       <button type="button" onClick={onClear} className="btn btn-dark btn-lg">
-        Clear search
+        Show all recipes
       </button>
       {createLink("btn-soft")}
     </Notice>

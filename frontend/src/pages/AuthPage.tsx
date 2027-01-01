@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { BowlBuddy, useWatchPointer, type Mood } from "../components/BowlBuddy";
 import { Hills, Sky } from "../components/Sky";
+import { useTitle } from "../hooks/useTitle";
 import { useToast } from "../hooks/useToast";
 
 type Field = "username" | "email" | "password";
@@ -52,9 +53,18 @@ export function AuthPage() {
   const { login, register } = useAuth();
   const { show } = useToast();
   const pageRef = useWatchPointer<HTMLDivElement>();
+  const formRef = useRef<HTMLFormElement>(null);
+  useTitle(creating ? "Create account" : "Sign in");
 
   const hasErrors = Object.values(errors).some(Boolean);
-  const mood: Mood = busy ? "cooking" : focused === "password" ? "shy" : hasErrors ? "sad" : "happy";
+  const mood: Mood = busy ? "cooking" : hasErrors ? "sad" : focused === "password" ? "shy" : "happy";
+
+  // After a refused submit, go to the first field that needs fixing. Typing in a field
+  // clears its error, which must not move the focus on to the next one.
+  const [attempts, setAttempts] = useState(0);
+  useEffect(() => {
+    if (attempts) formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [attempts]);
 
   const switchTo = (next: boolean) => {
     setCreating(next);
@@ -66,7 +76,10 @@ export function AuthPage() {
     if (busy) return;
     const found = findErrors(values, creating);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) {
+      setAttempts((n) => n + 1);
+      return;
+    }
 
     setBusy(true);
     try {
@@ -77,6 +90,7 @@ export function AuthPage() {
     } catch (err) {
       const refused = fieldErrorsFrom(err);
       setErrors(refused);
+      setAttempts((n) => n + 1);
       if (!Object.keys(refused).length) {
         show(err instanceof Error ? err.message : "Something went wrong. Please try again.", "error");
       }
@@ -133,7 +147,7 @@ export function AuthPage() {
                 aria-pressed={creating === option}
                 onClick={() => switchTo(option)}
                 className={`relative min-h-[50px] cursor-pointer rounded-[26px] px-1.5 py-px font-medium transition-colors duration-300 ease-[ease] ${
-                  creating === option ? "text-white" : "text-ink-tab"
+                  creating === option ? "text-white" : "text-ink-tab hover:text-ink"
                 }`}
               >
                 {option ? "Create account" : "Sign in"}
@@ -141,13 +155,19 @@ export function AuthPage() {
             ))}
           </div>
 
-          <form noValidate onSubmit={submit} className="flex flex-col gap-[18px] px-[18px] pt-[26px]">
+          <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-[18px] px-[18px] pt-[26px]">
             <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.04em]">
-              {creating ? "Pull up a chair" : "Welcome back"}
+              {creating ? "Set up your account" : "Welcome back"}
             </h1>
             {creating && (
               <div className="animate-pop">
-                <TextField label="Username" type="text" autoComplete="username" {...field("username")} />
+                <TextField
+                  label="Username"
+                  type="text"
+                  autoComplete="username"
+                  hint="At least 3 characters"
+                  {...field("username")}
+                />
               </div>
             )}
             <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
@@ -155,14 +175,15 @@ export function AuthPage() {
               label="Password"
               type="password"
               autoComplete={creating ? "new-password" : "current-password"}
+              hint={creating ? "At least 6 characters" : undefined}
               {...field("password")}
             />
             <button
               type="submit"
               disabled={busy}
-              className="btn btn-dark btn-lg mt-1 w-full"
+              className="btn btn-dark btn-lg mt-1 w-full disabled:opacity-70"
             >
-              {busy ? (creating ? "Creating account" : "Signing in") : creating ? "Create account" : "Sign in"}
+              {busy ? (creating ? "Creating account…" : "Signing in…") : creating ? "Create account" : "Sign in"}
             </button>
           </form>
         </div>
@@ -176,6 +197,8 @@ type TextFieldProps = {
   name: string;
   type: string;
   autoComplete: string;
+  /** What the field accepts, shown until there is an error to show instead. */
+  hint?: string;
   value: string;
   error?: string;
   onChange: (value: string) => void;
@@ -183,23 +206,47 @@ type TextFieldProps = {
   onBlur: () => void;
 };
 
-function TextField({ label, name, error, onChange, ...input }: TextFieldProps) {
+function TextField({ label, name, type, hint, error, onChange, ...input }: TextFieldProps) {
+  const [visible, setVisible] = useState(false);
+  const isPassword = type === "password";
+  const note = error ? `${name}-error` : hint ? `${name}-hint` : undefined;
   return (
     <div className="flex flex-col gap-[7px]">
       <label htmlFor={name} className="text-base font-medium">
         {label}
       </label>
-      <input
-        id={name}
-        name={name}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${name}-error` : undefined}
-        className={`h-[54px] w-full rounded-[20px] border-2 bg-mist px-[18px] ${
-          error ? "border-[#B3372B]" : "border-transparent"
-        }`}
-        {...input}
-      />
+      <div className="relative">
+        <input
+          id={name}
+          name={name}
+          type={isPassword && visible ? "text" : type}
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={!!error}
+          aria-describedby={note}
+          className={`h-[54px] w-full rounded-[20px] border-2 bg-mist pl-[18px] transition-colors focus:bg-mist-hover ${
+            isPassword ? "pr-[76px]" : "pr-[18px]"
+          } ${error ? "border-[#B3372B]" : "border-transparent"}`}
+          {...input}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-label={visible ? "Hide password" : "Show password"}
+            onMouseDown={(e) => e.preventDefault()} // keeps the cursor in the field
+            onClick={() => setVisible((v) => !v)}
+            className="btn absolute top-[5px] right-[5px] h-11 rounded-[16px] px-3.5 text-base text-ink-tab hover:bg-white/70"
+          >
+            {visible ? "Hide" : "Show"}
+          </button>
+        )}
+      </div>
+      {hint && !error && (
+        <p id={`${name}-hint`} className="text-base leading-[1.35] text-ink-muted">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${name}-error`} role="alert" className="animate-pop text-base leading-[1.35] text-destructive">
           {error}

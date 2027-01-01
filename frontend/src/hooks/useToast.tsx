@@ -9,6 +9,7 @@ type ToastContextValue = {
 };
 
 const SHOWN_FOR_MS = 5200;
+const SHOWN_LONGER_MS = 10000; // errors, and messages with a link
 const LOOKS = {
   success: { badge: "bg-[#A9D545]", icon: "M3.5 8.5l3 3 6-7" },
   error: { badge: "bg-[#FFB08F]", icon: "M8 3.5v5.5M8 12.4v.1" },
@@ -20,17 +21,22 @@ let nextId = 1;
 /** Shows one short message at a time at the bottom of the screen. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
-  const close = () => setToast(null);
+  const [held, setHeld] = useState(false); // pointed at or focused, so it stays
+  const close = () => {
+    setToast(null);
+    setHeld(false);
+  };
 
   const show = useCallback((message: string, type: ToastType = "success", link?: ToastLink) => {
     setToast({ id: nextId++, message, type, link });
+    setHeld(false); // the message being pointed at is gone
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(close, SHOWN_FOR_MS);
+    if (!toast || held) return;
+    const timer = setTimeout(close, toast.link || toast.type === "error" ? SHOWN_LONGER_MS : SHOWN_FOR_MS);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, held]);
 
   const value = useMemo(() => ({ show }), [show]);
 
@@ -45,6 +51,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
+            onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)}
+            onPointerLeave={() => setHeld(false)}
+            onFocus={() => setHeld(true)}
+            onBlur={() => setHeld(false)}
             className="pointer-events-auto flex max-w-[560px] animate-pop items-center gap-3 rounded-[30px] bg-ink py-2 pr-2 pl-3.5 text-white shadow-[0_24px_50px_-18px_rgba(20,39,31,0.7)]"
           >
             <span
@@ -67,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               aria-label="Dismiss"
               onClick={close}
-              className="btn grid size-11 flex-none place-items-center rounded-full"
+              className="btn grid size-11 flex-none place-items-center rounded-full hover:bg-white/12"
             >
               <Icon path="M4 4l8 8M12 4l-8 8" strokeWidth={2} />
             </button>

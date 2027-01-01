@@ -4,11 +4,12 @@ import { motion, useReducedMotion, useScroll, useTransform } from "motion/react"
 /**
  * How far an element has come into view, as 0 to 1: 0 when its top edge reaches the
  * bottom of the window, 1 when all of it is showing. `range` picks a part of that.
+ * With `soon`, it is 1 as soon as the top edge is a little way in, which suits tall elements.
  */
-export function useEntry(ref: RefObject<HTMLElement | null>, range: [number, number] = [0, 1]) {
+export function useEntry(ref: RefObject<HTMLElement | null>, range: [number, number] = [0, 1], soon = false) {
   const { scrollYProgress } = useScroll({
     target: ref,
-    offset: ["start end", "end end"],
+    offset: ["start end", soon ? "start 85%" : "end end"],
   });
   return useTransform(scrollYProgress, range, [0, 1]);
 }
@@ -25,10 +26,10 @@ type RevealProps = {
 };
 
 /** Slides, scales and fades its content in as the page scrolls to it. */
-export function Reveal({ as = "div", gentle, range = [0, gentle ? 0.85 : 0.8], children, ...rest }: RevealProps) {
+export function Reveal({ as = "div", gentle, range = [0, gentle ? 1 : 0.8], children, ...rest }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
-  const shown = useEntry(ref, range);
+  const shown = useEntry(ref, range, gentle);
   const opacity = useTransform(shown, [0, 1], [0.15, 1]);
   const y = useTransform(shown, [0, 1], [gentle ? 54 : 64, 0]);
   const scale = useTransform(shown, [0, 1], [gentle ? 0.97 : 0.96, 1]);

@@ -9,6 +9,7 @@ import { Notice } from "../components/Notice";
 import { RecipeImage } from "../components/RecipeImage";
 import { useEntry } from "../components/Reveal";
 import { Switch } from "../components/Switch";
+import { useTitle } from "../hooks/useTitle";
 import { useToast } from "../hooks/useToast";
 import { parseMacro } from "../lib/format";
 import { MEALS } from "../lib/meals";
@@ -36,6 +37,7 @@ function RecipeDetail({ id }: { id: string }) {
   const [status, setStatus] = useState<Status>(recipe ? "ready" : "loading");
   const { userId } = useAuth();
   const navigate = useNavigate();
+  useTitle(recipe?.title ?? "Recipe");
 
   const load = useCallback(async () => {
     setStatus((current) => (current === "error" ? "loading" : current));
@@ -100,6 +102,7 @@ function RecipeDetail({ id }: { id: string }) {
     <div className={`pb-5 ${COLUMNS}`}>
       <div className={`relative overflow-hidden desktop:sticky desktop:top-[94px] ${PHOTO} ${meal?.tint}`}>
         <RecipeImage recipe={recipe} alt={recipe.title} className="size-full animate-pop" />
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[36px] border border-black/10" />
         <Link to={from} onClick={goBack} className="btn btn-light btn-sm absolute top-4 left-4 gap-2">
           <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className="stroke-icon">
             <path d="M9 3L5 7l4 4" />
@@ -140,7 +143,7 @@ function RecipeDetail({ id }: { id: string }) {
           <h2 className={`mb-3.5 ${SECTION_TITLE}`}>Ingredients</h2>
           <ul className="grid grid-cols-1 gap-x-7 tablet:grid-cols-2">
             {recipe.ingredients.map((ingredient, i) => (
-              <li key={i} className="border-t border-[#E3E9F0] py-[13px]">
+              <li key={i} className="border-t border-[#E3E9F0] py-[13px] text-pretty wrap-break-word">
                 {ingredient}
               </li>
             ))}
@@ -210,14 +213,14 @@ function AddToToday({ recipe }: { recipe: Recipe }) {
         </button>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        {MEALS.map(({ type, label, tint }, i) => (
+        {MEALS.map(({ type, label, tint }) => (
           <button
             key={type}
             type="button"
-            autoFocus={i === 0}
+            autoFocus={type === recipe.mealType}
             disabled={adding}
             onClick={() => add(type)}
-            className={`btn min-h-16 rounded-3xl px-1 disabled:opacity-60 ${tint}`}
+            className={`btn min-h-16 rounded-3xl px-1 hover:brightness-96 disabled:opacity-60 ${tint}`}
           >
             {label}
           </button>
@@ -327,7 +330,7 @@ function Method({ steps }: { steps: string[] }) {
               >
                 {i + 1}
               </span>
-              <p className="max-w-[520px] pt-2 text-[19px]">{step}</p>
+              <p className="max-w-[520px] pt-2 text-[19px] text-pretty">{step}</p>
             </li>
           ))}
         </ol>

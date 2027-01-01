@@ -210,7 +210,7 @@ export function Hero() {
               aria-pressed={i === active}
               onClick={() => setActive(i)}
               className={`min-h-[46px] cursor-pointer rounded-[18px] text-base font-medium transition-colors duration-300 ease-[ease] ${
-                i === active ? "bg-ink text-white" : "text-ink-tab"
+                i === active ? "bg-ink text-white" : "text-ink-tab hover:bg-mist-hover"
               }`}
             >
               {m.label}

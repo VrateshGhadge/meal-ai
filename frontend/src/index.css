@@ -20,6 +20,8 @@
   --color-line: #e8edf1;
   --color-leaf: #5e9a22;
   --color-destructive: #a33125;
+  --color-destructive-soft: #fbebe8;
+  --color-destructive-soft-hover: #f6dad5;
 
   /* Each meal has a pale tint and a stronger dot */
   --color-breakfast: #fcebdc;
@@ -30,6 +32,7 @@
   --color-dinner-dot: #5a62a6;
 
   --animate-pop: pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-dim: dim 0.2s ease-out;
   --animate-climb: climb 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-drift: drift 26s ease-in-out infinite alternate;
   --animate-blink: blink 4.6s infinite;
@@ -51,6 +54,10 @@
 
 html {
   scroll-behavior: smooth;
+}
+/* Keeps whatever gets the focus clear of the navigation bar that stays at the top */
+html:has(#main) {
+  scroll-padding-top: 92px;
 }
 
 html,
@@ -88,35 +95,31 @@ textarea:focus-visible {
     font-weight: 500;
     transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, opacity 0.2s;
   }
-  .btn:active {
+  .btn:disabled {
+    cursor: default;
+  }
+  .btn:not(:disabled):active {
     transform: scale(0.97);
   }
   .btn-dark {
     background: var(--color-ink);
     color: #ffffff;
   }
-  .btn-dark:hover {
-    background: var(--color-ink-hover);
-  }
   .btn-light {
     background: #ffffff;
     color: var(--color-ink);
   }
-  .btn-light:hover {
-    background: var(--color-ice);
-  }
   .btn-soft {
     background: var(--color-mist);
   }
-  .btn-soft:hover {
-    background: var(--color-mist-hover);
+  /* A quieter red, for leaving rather than deleting */
+  .btn-soft-red {
+    background: var(--color-destructive-soft);
+    color: var(--color-destructive);
   }
   .btn-red {
     background: #b3372b;
     color: #ffffff;
-  }
-  .btn-red:hover {
-    background: #8f2a20;
   }
   .btn-lg {
     min-height: 54px;
@@ -147,14 +150,36 @@ textarea:focus-visible {
   .link {
     text-underline-offset: 6px;
   }
-  .link:hover {
-    text-decoration: underline;
+  /* Only for a mouse: on a touch screen, hover styles stay on after a tap */
+  @media (hover: hover) {
+    .btn-dark:hover {
+      background: var(--color-ink-hover);
+    }
+    .btn-light:hover {
+      background: var(--color-ice);
+    }
+    .btn-soft:hover {
+      background: var(--color-mist-hover);
+    }
+    .btn-red:hover {
+      background: #8f2a20;
+    }
+    .btn-soft-red:hover {
+      background: var(--color-destructive-soft-hover);
+    }
+    .link:hover {
+      text-decoration: underline;
+    }
   }
 }
 
 /* The plate rising over the hills when the landing page opens */
 @keyframes sunrise {
   from { transform: translateY(46%); }
+}
+/* The dark layer behind a dialog */
+@keyframes dim {
+  from { background-color: transparent; }
 }
 /* New content popping in */
 @keyframes pop {

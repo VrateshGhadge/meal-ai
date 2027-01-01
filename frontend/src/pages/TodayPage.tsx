@@ -7,6 +7,7 @@ import { RecipeImage } from "../components/RecipeImage";
 import { Reveal } from "../components/Reveal";
 import { Hills, Sky } from "../components/Sky";
 import { useCountUp } from "../hooks/useCountUp";
+import { useTitle } from "../hooks/useTitle";
 import { useToast } from "../hooks/useToast";
 import { parseMacro, todayISO } from "../lib/format";
 import { MEALS } from "../lib/meals";
@@ -36,6 +37,7 @@ export function TodayPage() {
   const [asking, setAsking] = useState<Meal | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
   const { show } = useToast();
+  useTitle("Today");
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -104,7 +106,7 @@ export function TodayPage() {
                     <span aria-hidden className={`size-3.5 rounded-full ${dot}`} />
                     {label}
                   </h2>
-                  {calories > 0 && <span className="text-ink-tab tabular-nums">{calories} kcal</span>}
+                  {calories > 0 && <span className="text-ink-tab tabular-nums">{calories.toLocaleString("en-US")} kcal</span>}
                 </div>
                 {status === "loading" && <div className="skeleton h-32 rounded-[26px] bg-white" />}
                 {inSlot.map((meal) => (
@@ -143,23 +145,23 @@ function DayHeader({ status, meals }: { status: Status; meals: Meal[] }) {
   const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
   return (
-    <section className="relative min-h-[336px] overflow-hidden rounded-[36px] tablet:min-h-[448px] desktop:col-span-8">
+    <section className="relative min-h-[392px] overflow-hidden rounded-[36px] tablet:min-h-[448px] desktop:col-span-8">
       <Sky time="morning" />
       <div
         aria-hidden
-        className="absolute inset-x-0 bottom-[88px] flex justify-center gap-[clamp(8px,1.6vw,22px)] px-4 tablet:bottom-[74px] tablet:px-7"
+        className="absolute inset-x-0 bottom-[98px] flex justify-center gap-[clamp(8px,1.6vw,22px)] px-4 tablet:bottom-[74px] tablet:px-7"
       >
         {meals.slice(0, 6).map((meal, i) => (
           <div
             key={meal._id}
             style={{ animationDelay: `${i * 0.12}s` }}
-            className="aspect-square min-w-0 flex-[0_1_186px] animate-climb rounded-full bg-white p-2 shadow-[0_0_60px_10px_rgba(255,244,220,0.75)]"
+            className="aspect-square min-w-0 flex-[0_1_150px] animate-climb rounded-full bg-white p-2 tablet:flex-[0_1_186px] shadow-[0_0_60px_10px_rgba(255,244,220,0.75)]"
           >
             <RecipeImage recipe={meal.recipeId} className="size-full rounded-full" />
           </div>
         ))}
         {status === "ready" && meals.length === 0 && (
-          <div className="size-[210px] flex-none animate-climb rounded-full bg-[#FFFDF8] p-[30px] shadow-[0_0_60px_10px_rgba(255,244,220,0.75)]">
+          <div className="size-[150px] flex-none animate-climb rounded-full bg-[#FFFDF8] p-[22px] tablet:size-[210px] tablet:p-[30px] shadow-[0_0_60px_10px_rgba(255,244,220,0.75)]">
             <div className="size-full rounded-full bg-[#F8F4EC] shadow-[inset_4px_5px_14px_rgba(90,80,70,0.2)]" />
           </div>
         )}
@@ -167,7 +169,7 @@ function DayHeader({ status, meals }: { status: Status; meals: Meal[] }) {
       <Hills time="morning" className="h-[172px]" />
       <div className="relative p-[clamp(24px,2.6vw,36px)]">
         <h1 className="text-[clamp(42px,5vw,68px)] leading-none font-medium tracking-[-0.045em]">{weekday}</h1>
-        <p aria-live="polite" className="mt-2.5 text-[19px]">
+        <p aria-live="polite" className="mt-2.5 text-[19px] leading-[1.4] text-pretty">
           {date}. {status === "ready" && describeDay(meals)}
         </p>
       </div>
@@ -203,12 +205,12 @@ function Totals({ status, meals }: { status: Status; meals: Meal[] }) {
     >
       {status === "loading" ? (
         <>
-          <div className="skeleton size-[212px] rounded-full" />
+          <div className="skeleton aspect-square w-[212px] max-w-full rounded-full desktop:w-[262px]" />
           <div className="skeleton h-[62px] w-full" />
         </>
       ) : (
         <>
-          <div className="relative aspect-square w-[212px] max-w-full">
+          <div className="relative aspect-square w-[212px] max-w-full desktop:w-[262px]">
             <svg aria-hidden viewBox="0 0 200 200" className="block w-full -rotate-90" fill="none" strokeWidth="15">
               <circle cx="100" cy="100" r="88" stroke="#DCE6F1" />
               {arcs.map((arc) => (
@@ -224,7 +226,7 @@ function Totals({ status, meals }: { status: Status; meals: Meal[] }) {
               ))}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center leading-[1.15]">
-              <strong className="text-[46px] font-medium tracking-[-0.05em] tabular-nums">
+              <strong className="text-[46px] font-medium tracking-[-0.05em] tabular-nums desktop:text-[56px]">
                 {unknown ? "–" : calories.toLocaleString("en-US")}
               </strong>
               <span className="text-ink-muted">calories</span>
@@ -261,7 +263,16 @@ function MealCard({ meal, tint, leaving, onRemove }: MealCardProps) {
           leaving ? "scale-[.94] opacity-0" : ""
         }`}
       >
-        <RecipeImage recipe={recipe} alt={recipe.title} className={`size-28 flex-none rounded-[20px] ${tint}`} />
+        {/* The same link as View, for people who press the photo */}
+        <Link
+          to={`/recipes/${recipe._id}`}
+          state={{ recipe, from: "/today" }}
+          tabIndex={-1}
+          aria-hidden
+          className="size-28 flex-none overflow-hidden rounded-[20px]"
+        >
+          <RecipeImage recipe={recipe} className={`size-full transition-transform duration-500 hover:scale-105 ${tint}`} />
+        </Link>
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
           <div className="pt-0.5">
             <h3 className="text-lg leading-[1.2] font-semibold tracking-[-0.02em]">{recipe.title}</h3>
@@ -283,7 +294,7 @@ function MealCard({ meal, tint, leaving, onRemove }: MealCardProps) {
               onClick={onRemove}
               disabled={leaving}
               aria-label={`Remove ${recipe.title}`}
-              className="btn btn-sm -mr-3 px-3 text-ink-muted hover:bg-ice"
+              className="btn btn-sm -mr-3 px-3 text-ink-muted hover:bg-destructive-soft hover:text-destructive"
             >
               Remove
             </button>
