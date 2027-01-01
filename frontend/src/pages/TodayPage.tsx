@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { apiRequest } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Notice } from "../components/Notice";
@@ -143,17 +142,11 @@ function DayHeader({ status, meals }: { status: Status; meals: Meal[] }) {
   const weekday = now.toLocaleDateString("en-GB", { weekday: "long" });
   const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
-  // The plates sink behind the hills as the page scrolls.
-  const still = useReducedMotion();
-  const { scrollY } = useScroll();
-  const y = useTransform(scrollY, [0, 420], [0, 90]);
-
   return (
     <section className="relative min-h-[336px] overflow-hidden rounded-[36px] tablet:min-h-[448px] desktop:col-span-8">
       <Sky time="morning" />
-      <motion.div
+      <div
         aria-hidden
-        style={still ? undefined : { y }}
         className="absolute inset-x-0 bottom-[88px] flex justify-center gap-[clamp(8px,1.6vw,22px)] px-4 tablet:bottom-[74px] tablet:px-7"
       >
         {meals.slice(0, 6).map((meal, i) => (
@@ -170,7 +163,7 @@ function DayHeader({ status, meals }: { status: Status; meals: Meal[] }) {
             <div className="size-full rounded-full bg-[#F8F4EC] shadow-[inset_4px_5px_14px_rgba(90,80,70,0.2)]" />
           </div>
         )}
-      </motion.div>
+      </div>
       <Hills time="morning" className="h-[172px]" />
       <div className="relative p-[clamp(24px,2.6vw,36px)]">
         <h1 className="text-[clamp(42px,5vw,68px)] leading-none font-medium tracking-[-0.045em]">{weekday}</h1>
