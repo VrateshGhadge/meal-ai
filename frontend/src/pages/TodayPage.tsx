@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Notice } from "../components/Notice";
 import { RecipeImage } from "../components/RecipeImage";
 import { Reveal } from "../components/Reveal";
@@ -16,6 +15,9 @@ import type { Meal, MealPlan } from "../lib/types";
 type Status = "loading" | "error" | "ready";
 
 const LEAVE_MS = 320;
+
+// Undo can be pressed after leaving this page and coming back, so it talks to the page that's open now.
+let addToOpenPage: ((meal: Meal) => void) | null = null;
 
 const caloriesIn = (meals: Meal[]) => meals.reduce((sum, m) => sum + (m.recipeId.nutrition?.calories ?? 0), 0);
 
@@ -34,7 +36,6 @@ function describeDay(meals: Meal[]): string {
 export function TodayPage() {
   const [plan, setPlan] = useState<MealPlan | null>(null);
   const [status, setStatus] = useState<Status>("loading");
-  const [asking, setAsking] = useState<Meal | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
   const { show } = useToast();
   useTitle("Today");
@@ -54,9 +55,34 @@ export function TodayPage() {
     load();
   }, [load]);
 
-  const remove = async ({ _id, mealType, recipeId }: Meal) => {
+  useEffect(() => {
+    addToOpenPage = (meal) =>
+      setPlan((p) => p && { ...p, meals: [...p.meals.filter((m) => m._id !== meal._id), meal] });
+    return () => {
+      addToOpenPage = null;
+    };
+  }, []);
+
+  const putBack = async (planId: string, meal: Meal) => {
+    const { mealType, recipeId } = meal;
+    try {
+      const res = await apiRequest<{ data: MealPlan }>(`/meal-plans/${planId}/update`, {
+        method: "POST",
+        body: { mealType, recipeId: recipeId._id },
+      });
+      addToOpenPage?.(res.data.meals[res.data.meals.length - 1]); // the one just added is last
+      show(`${recipeId.title} is back in ${mealType}.`);
+    } catch {
+      show(`Couldn’t put ${recipeId.title} back.`, "error", {
+        label: "Try again",
+        onClick: () => putBack(planId, meal),
+      });
+    }
+  };
+
+  const remove = async (meal: Meal, byKeyboard: boolean) => {
     if (!plan) return;
-    setAsking(null);
+    const { _id, mealType, recipeId } = meal;
     setLeaving((ids) => [...ids, _id]);
     try {
       await Promise.all([
@@ -64,7 +90,11 @@ export function TodayPage() {
         new Promise((done) => setTimeout(done, LEAVE_MS)), // let it fade out first
       ]);
       setPlan((p) => p && { ...p, meals: p.meals.filter((m) => m._id !== _id) });
-      show(`${recipeId.title} removed from ${mealType}.`);
+      show(`${recipeId.title} removed.`, "success", {
+        label: "Undo",
+        onClick: () => putBack(plan._id, meal),
+        autoFocus: byKeyboard, // the button that had the focus is gone
+      });
     } catch {
       show("Couldn’t remove that meal. Try again.", "error");
     } finally {
@@ -115,7 +145,7 @@ export function TodayPage() {
                     meal={meal}
                     tint={tint}
                     leaving={leaving.includes(meal._id)}
-                    onRemove={() => setAsking(meal)}
+                    onRemove={(byKeyboard) => remove(meal, byKeyboard)}
                   />
                 ))}
                 {status === "ready" && inSlot.length === 0 && <EmptySlot type={type} />}
@@ -123,16 +153,6 @@ export function TodayPage() {
             );
           })}
         </div>
-      )}
-
-      {asking && (
-        <ConfirmDialog
-          title={`Remove ${asking.recipeId.title}?`}
-          body={`It comes off today’s ${asking.mealType}. The recipe stays in the recipe book.`}
-          action="Remove"
-          onConfirm={() => remove(asking)}
-          onCancel={() => setAsking(null)}
-        />
       )}
     </>
   );
@@ -252,7 +272,7 @@ function Totals({ status, meals }: { status: Status; meals: Meal[] }) {
   );
 }
 
-type MealCardProps = { meal: Meal; tint: string; leaving: boolean; onRemove: () => void };
+type MealCardProps = { meal: Meal; tint: string; leaving: boolean; onRemove: (byKeyboard: boolean) => void };
 
 function MealCard({ meal, tint, leaving, onRemove }: MealCardProps) {
   const recipe = meal.recipeId;
@@ -291,7 +311,7 @@ function MealCard({ meal, tint, leaving, onRemove }: MealCardProps) {
             </Link>
             <button
               type="button"
-              onClick={onRemove}
+              onClick={(e) => onRemove(e.detail === 0)} // 0 when pressed with the keyboard
               disabled={leaving}
               aria-label={`Remove ${recipe.title}`}
               className="btn btn-sm -mr-3 px-3 text-ink-muted hover:bg-destructive-soft hover:text-destructive"

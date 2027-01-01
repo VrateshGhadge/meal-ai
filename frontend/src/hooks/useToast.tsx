@@ -2,14 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Link } from "react-router-dom";
 
 type ToastType = "success" | "error";
-type ToastLink = { label: string; to: string };
-type Toast = { id: number; message: string; type: ToastType; link?: ToastLink };
+/** Something to press in the message: a link to a page, or a button. */
+type ToastAction = { label: string } & ({ to: string } | { onClick: () => void; autoFocus?: boolean });
+type Toast = { id: number; message: string; type: ToastType; action?: ToastAction };
 type ToastContextValue = {
-  show: (message: string, type?: ToastType, link?: ToastLink) => void;
+  show: (message: string, type?: ToastType, action?: ToastAction) => void;
 };
 
 const SHOWN_FOR_MS = 5200;
-const SHOWN_LONGER_MS = 10000; // errors, and messages with a link
+const SHOWN_LONGER_MS = 10000; // errors, and messages with something to press
 const LOOKS = {
   success: { badge: "bg-[#A9D545]", icon: "M3.5 8.5l3 3 6-7" },
   error: { badge: "bg-[#FFB08F]", icon: "M8 3.5v5.5M8 12.4v.1" },
@@ -27,14 +28,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setHeld(false);
   };
 
-  const show = useCallback((message: string, type: ToastType = "success", link?: ToastLink) => {
-    setToast({ id: nextId++, message, type, link });
+  const show = useCallback((message: string, type: ToastType = "success", action?: ToastAction) => {
+    setToast({ id: nextId++, message, type, action });
     setHeld(false); // the message being pointed at is gone
   }, []);
 
   useEffect(() => {
     if (!toast || held) return;
-    const timer = setTimeout(close, toast.link || toast.type === "error" ? SHOWN_LONGER_MS : SHOWN_FOR_MS);
+    const timer = setTimeout(close, toast.action || toast.type === "error" ? SHOWN_LONGER_MS : SHOWN_FOR_MS);
     return () => clearTimeout(timer);
   }, [toast, held]);
 
@@ -64,15 +65,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <Icon path={LOOKS[toast.type].icon} strokeWidth={2.4} />
             </span>
             <span className="min-w-0 py-1.5 leading-[1.35]">{toast.message}</span>
-            {toast.link && (
-              <Link
-                to={toast.link.to}
-                onClick={close}
-                className="link inline-flex min-h-11 flex-none items-center font-semibold text-[#C6EB7A]"
-              >
-                {toast.link.label}
-              </Link>
-            )}
+            {toast.action && <ActionControl action={toast.action} onDone={close} />}
             <button
               type="button"
               aria-label="Dismiss"
@@ -85,6 +78,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         )}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+function ActionControl({ action, onDone }: { action: ToastAction; onDone: () => void }) {
+  const look = "link inline-flex min-h-11 flex-none cursor-pointer items-center px-1 font-semibold text-[#C6EB7A]";
+  if ("to" in action) {
+    return (
+      <Link to={action.to} onClick={onDone} className={look}>
+        {action.label}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      autoFocus={action.autoFocus}
+      onClick={() => {
+        onDone();
+        action.onClick();
+      }}
+      className={look}
+    >
+      {action.label}
+    </button>
   );
 }
 
