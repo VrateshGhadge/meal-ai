@@ -72,11 +72,6 @@
 
 html {
   scroll-behavior: smooth;
-  scrollbar-width: none; /* the page still scrolls, only the bar is hidden */
-}
-/* Safari before 18.2 */
-html::-webkit-scrollbar {
-  display: none;
 }
 /* Keeps whatever gets the focus clear of the navigation bar that stays at the top */
 html:has(#main) {
