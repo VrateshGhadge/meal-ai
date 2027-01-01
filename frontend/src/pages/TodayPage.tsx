@@ -177,7 +177,7 @@ function DayHeader({ status, meals }: { status: Status; meals: Meal[] }) {
             style={{ animationDelay: `${i * 0.12}s` }}
             className="aspect-square min-w-0 flex-[0_1_150px] animate-climb rounded-full bg-white p-2 tablet:flex-[0_1_186px] shadow-[0_0_60px_10px_rgba(255,244,220,0.75)]"
           >
-            <RecipeImage recipe={meal.recipeId} className="size-full rounded-full" />
+            <RecipeImage recipe={meal.recipeId} small className="size-full rounded-full" />
           </div>
         ))}
         {status === "ready" && meals.length === 0 && (
@@ -226,7 +226,7 @@ function Totals({ status, meals }: { status: Status; meals: Meal[] }) {
       {status === "loading" ? (
         <>
           <div className="skeleton aspect-square w-[212px] max-w-full rounded-full desktop:w-[262px]" />
-          <div className="skeleton h-[62px] w-full" />
+          <div key="loading" className="skeleton h-[78px] w-full" />
         </>
       ) : (
         <>
@@ -291,7 +291,7 @@ function MealCard({ meal, tint, leaving, onRemove }: MealCardProps) {
           aria-hidden
           className="size-28 flex-none overflow-hidden rounded-[20px]"
         >
-          <RecipeImage recipe={recipe} className={`size-full transition-transform duration-500 hover:scale-105 ${tint}`} />
+          <RecipeImage recipe={recipe} small className={`size-full transition-transform duration-500 hover:scale-105 ${tint}`} />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
           <div className="pt-0.5">

@@ -9,9 +9,9 @@ const OPEN: Scene = { added: false, flying: false, landed: false };
 const PLANNED: Scene = { added: true, flying: false, landed: true };
 
 const PLANNED_MEALS: Record<string, { name: string; kcal: number; image: string }> = {
-  breakfast: { name: "Egg and tofu bowl", kcal: 390, image: "/images/bowl.webp" },
-  lunch: { name: "Chickpea plate", kcal: 410, image: "/images/plate.webp" },
-  dinner: { name: "Grilled salmon", kcal: 480, image: "/images/salmon.webp" },
+  breakfast: { name: "Egg and tofu bowl", kcal: 390, image: "/images/bowl-480.webp" },
+  lunch: { name: "Chickpea plate", kcal: 410, image: "/images/plate-480.webp" },
+  dinner: { name: "Grilled salmon", kcal: 480, image: "/images/salmon-480.webp" },
 };
 
 /** Salmon is added to dinner, the total goes up, and it is taken off again. */

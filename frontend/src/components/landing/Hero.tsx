@@ -91,6 +91,7 @@ export function Hero() {
   const [active, setActive] = useState(0);
   const meal = MEALS[active];
   const isNight = active === 2;
+  const [firstLoaded, setFirstLoaded] = useState(false); // the other two plates wait for the one on show
 
   // As the page scrolls, the headline lifts away. The plate stays where it is.
   const still = useReducedMotion();
@@ -132,7 +133,9 @@ export function Hero() {
               {MEALS.map((m, i) => (
                 <img
                   key={m.label}
-                  src={m.image}
+                  src={i === 0 || i === active || firstLoaded ? m.image : undefined}
+                  onLoad={() => setFirstLoaded(true)}
+                  onError={() => setFirstLoaded(true)}
                   alt={i === active ? `${m.name}, seen from above` : ""}
                   className={`absolute max-w-none ${m.imageClass} ${FADE}`}
                   style={{ opacity: i === active ? 1 : 0 }}
