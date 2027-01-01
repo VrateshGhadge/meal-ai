@@ -170,7 +170,7 @@ export function Hero() {
             <a className="link max-[760px]:hidden" href="#recipes">
               Recipes
             </a>
-            <Link to="/login" className="btn btn-light min-h-11 rounded-[22px] px-5">
+            <Link to="/login" className="btn btn-light min-h-11 rounded-[22px] px-5 whitespace-nowrap">
               Sign in
             </Link>
           </nav>
@@ -181,10 +181,10 @@ export function Hero() {
           style={still ? undefined : { y: textY, opacity: textOpacity }}
         >
           <h1 className="text-[clamp(46px,6.3vw,90px)] leading-none font-medium tracking-[-0.045em] text-balance">
-            Dinner, sorted by breakfast.
+            Plan what you’ll eat today.
           </h1>
           <p className="max-w-[500px] text-xl leading-[1.45] text-balance">
-            MealAI plans your three meals, counts what’s in them, and writes recipes from what you already have.
+            Choose recipes for breakfast, lunch and dinner, or get a new one from what’s in your kitchen. MealAI adds up the calories.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-1.5">
             <Link to="/login" className="btn btn-dark btn-lg">

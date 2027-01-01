@@ -177,7 +177,7 @@ export function FeaturesBento() {
         as="h2"
         className="mx-auto mb-14 max-w-[700px] text-center text-[clamp(36px,4.3vw,60px)] leading-[1.04] font-medium tracking-[-0.045em] text-balance"
       >
-        One less thing to think about, three times a day.
+        Plan your meals and see what’s in them.
       </Reveal>
 
       <div className="grid grid-cols-1 gap-[18px] min-[640px]:grid-cols-2 min-[980px]:grid-cols-12">
@@ -189,12 +189,12 @@ export function FeaturesBento() {
             <h3 className="text-[32px] leading-[1.1] font-medium tracking-[-0.035em] text-balance">
               Your whole day on one page
             </h3>
-            <p className="mt-3 text-balance text-[#2F443B]">Breakfast, lunch and dinner, planned in a tap.</p>
+            <p className="mt-3 text-balance text-[#2F443B]">Add a recipe to breakfast, lunch or dinner.</p>
           </DayDemo>
         </Tile>
 
         <Tile order={1} className="flex flex-col gap-7 bg-breakfast p-7 pt-8 min-[980px]:col-span-4">
-          <h3 className={TITLE}>The counting is done for you</h3>
+          <h3 className={TITLE}>Protein, carbs and fat, added up</h3>
           <MacroRing />
         </Tile>
 
@@ -205,8 +205,8 @@ export function FeaturesBento() {
 
         <Tile order={1} id="recipes" className={`bg-mist ${SMALL}`}>
           <div className="px-7 pt-8">
-            <h3 className={TITLE}>A recipe book worth opening</h3>
-            <p className="mt-2.5 text-ink-muted">Search by dish or ingredient, then add it straight to a meal.</p>
+            <h3 className={TITLE}>Search the recipe book</h3>
+            <p className="mt-2.5 text-balance text-ink-muted">Look for a dish, or for an ingredient you want to use.</p>
           </div>
           <PhotoWall />
         </Tile>
@@ -216,8 +216,8 @@ export function FeaturesBento() {
           className={`bg-[linear-gradient(180deg,#24346F_0%,#5A62A6_62%,#E5A79B_100%)] text-white ${SMALL}`}
         >
           <div className="px-7 pt-8">
-            <h3 className={TITLE}>Keep it secret, or share it</h3>
-            <p className="mt-2.5 text-[#E3E7F7]">Recipes you create start with you. Share the ones too good to keep.</p>
+            <h3 className={TITLE}>Keep a recipe private, or share it</h3>
+            <p className="mt-2.5 text-balance text-[#E3E7F7]">New recipes are private. Make one public and everyone on MealAI can see it.</p>
           </div>
           <ShareCard />
         </Tile>

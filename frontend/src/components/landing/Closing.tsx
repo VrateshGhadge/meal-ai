@@ -31,7 +31,7 @@ export function Closing() {
         <Hills time="evening" className="h-[210px]" />
 
         <h2 className="relative max-w-[11em] text-[clamp(42px,5vw,70px)] leading-none font-medium tracking-[-0.05em] text-balance text-white">
-          Tomorrow’s dinner can be sorted tonight.
+          Start with tonight’s dinner.
         </h2>
         <Link to="/login" className="btn btn-light btn-lg relative mt-8">
           Plan my day
