@@ -103,7 +103,7 @@ export function Hero() {
     // As tall as the window, so the meal buttons are in view before any scrolling
     <section
       id="top"
-      className="relative h-(--hero) overflow-hidden [--hero:clamp(620px,100svh,1000px)] max-[360px]:[--hero:clamp(720px,100svh,1000px)]"
+      className="relative h-(--hero) overflow-hidden [--hero:clamp(620px,100svh,1000px)] max-[360px]:[--hero:clamp(800px,100svh,1000px)]"
     >
       {MEALS.map((m, i) => (
         <div
@@ -118,52 +118,29 @@ export function Hero() {
         </div>
       ))}
 
-      <div className={`relative transition-colors duration-[900ms] ease-[ease] ${isNight ? "text-white" : "text-ink"}`}>
-        {/* Hangs just below the buttons, and rises from behind the hills */}
-        <div className="absolute top-full left-1/2 mt-7 -ml-[calc(var(--sun)/2)] aspect-square w-(--sun) [--sun:clamp(330px,39vw,580px)]">
-          <div
-            className="absolute inset-0 transition-transform duration-[1300ms] ease-[cubic-bezier(.3,.7,.2,1)]"
-            style={{ transform: meal.tilt }}
-          >
-            <div className="absolute inset-0 animate-[sunrise_1.5s_cubic-bezier(.2,.8,.2,1)]">
-              <div
-                aria-hidden
-                className="absolute -inset-[34%] rounded-full bg-[radial-gradient(circle,rgba(255,247,226,0.95)_38%,rgba(255,238,205,0.45)_54%,rgba(255,238,205,0)_70%)]"
-              />
-              {MEALS.map((m, i) => (
-                <img
-                  key={m.label}
-                  src={i === 0 || i === active || firstLoaded ? m.image : undefined}
-                  onLoad={() => setFirstLoaded(true)}
-                  onError={() => setFirstLoaded(true)}
-                  alt={i === active ? `${m.name}, seen from above` : ""}
-                  className={`absolute max-w-none ${m.imageClass} ${FADE}`}
-                  style={{ opacity: i === active ? 1 : 0 }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <header className="relative mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-6 py-[22px]">
-          <a href="#top" aria-label="MealAI home">
-            <img src={isNight ? "/logo-light.svg" : "/logo.svg"} alt="" className="h-10 w-[161px]" />
+      {/* Ends where the hills begin to cover the plate */}
+      <div
+        className={`relative isolate flex h-[calc(var(--hero)-165px)] flex-col transition-colors duration-[900ms] ease-[ease] ${isNight ? "text-white" : "text-ink"}`}
+      >
+        <header className="relative z-1 mx-auto grid w-full max-w-[1240px] grid-cols-[1fr_auto_1fr] items-center gap-6 px-6 py-3 text-base font-medium max-[760px]:grid-cols-[1fr_auto]">
+          <a href="#top" aria-label="MealAI home" className="flex h-10 items-center justify-self-start">
+            <img src={isNight ? "/logo-light.svg" : "/logo.svg"} alt="" className="h-[30px] w-[121px]" />
           </a>
-          <nav aria-label="Main" className="flex items-center gap-8 text-base font-medium">
-            <a className="link max-[760px]:hidden" href="#features">
+          <nav aria-label="Main" className="flex gap-8 max-[760px]:hidden">
+            <a className="link" href="#features">
               Features
             </a>
-            <a className="link max-[760px]:hidden" href="#recipes">
+            <a className="link" href="#recipes">
               Recipes
             </a>
-            <Link to="/login" className="btn btn-light min-h-11 rounded-[22px] px-5 whitespace-nowrap">
-              Sign in
-            </Link>
           </nav>
+          <Link to="/login" className="btn btn-light min-h-10 justify-self-end rounded-[20px] px-[18px] whitespace-nowrap">
+            Sign in
+          </Link>
         </header>
 
         <motion.div
-          className="relative mx-auto flex max-w-[860px] flex-col items-center gap-[clamp(18px,2.6svh,24px)] px-6 pt-[clamp(20px,4.5svh,72px)] text-center"
+          className="relative z-1 mx-auto flex max-w-[1100px] flex-col items-center gap-[clamp(14px,2.4svh,22px)] px-6 pt-[clamp(18px,4.2svh,60px)] text-center"
           style={still ? undefined : { y: textY, opacity: textOpacity }}
         >
           <h1 className="text-[clamp(46px,min(6.3vw,10.4svh),90px)] leading-none font-medium tracking-[-0.045em] text-balance">
@@ -181,6 +158,34 @@ export function Hero() {
             </a>
           </div>
         </motion.div>
+
+        {/* The plate is sized from the space left here, so three quarters of it always show above the hills */}
+        <div className="relative mt-6 min-h-0 flex-1 [container-type:size]">
+          <div className="absolute bottom-[calc(var(--sun)*-0.23)] left-1/2 -ml-[calc(var(--sun)/2)] aspect-square w-(--sun) [--sun:min(130cqh,92cqw,580px)]">
+            <div
+              className="absolute inset-0 transition-transform duration-[1300ms] ease-[cubic-bezier(.3,.7,.2,1)]"
+              style={{ transform: meal.tilt }}
+            >
+              <div className="absolute inset-0 animate-[sunrise_1.5s_cubic-bezier(.2,.8,.2,1)]">
+                <div
+                  aria-hidden
+                  className="absolute -inset-[34%] rounded-full bg-[radial-gradient(circle,rgba(255,247,226,0.95)_38%,rgba(255,238,205,0.45)_54%,rgba(255,238,205,0)_70%)]"
+                />
+                {MEALS.map((m, i) => (
+                  <img
+                    key={m.label}
+                    src={i === 0 || i === active || firstLoaded ? m.image : undefined}
+                    onLoad={() => setFirstLoaded(true)}
+                    onError={() => setFirstLoaded(true)}
+                    alt={i === active ? `${m.name}, seen from above` : ""}
+                    className={`absolute max-w-none ${m.imageClass} ${FADE}`}
+                    style={{ opacity: i === active ? 1 : 0 }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {MEALS.map((m, i) => (
@@ -189,7 +194,7 @@ export function Hero() {
           aria-hidden
           viewBox="0 0 1440 380"
           preserveAspectRatio="none"
-          className={`absolute bottom-0 left-0 h-[calc(var(--hero)*0.3)] w-full ${FADE}`}
+          className={`absolute bottom-0 left-0 h-[230px] w-full ${FADE}`}
           style={{ opacity: i === active ? 1 : 0 }}
         >
           <Hills meal={m} index={i} />

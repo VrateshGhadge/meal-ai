@@ -38,8 +38,7 @@ export function Closing() {
         </Link>
       </div>
 
-      <footer className="mx-auto flex max-w-[1192px] flex-wrap items-center justify-between gap-x-8 gap-y-4 py-9">
-        <img src="/logo.svg" alt="MealAI" className="h-9 w-[145px]" />
+      <footer className="flex flex-col items-center gap-10 overflow-hidden pt-12 text-base">
         <nav aria-label="Footer" className="flex gap-7">
           <a className="link" href="#features">
             Features
@@ -51,6 +50,12 @@ export function Closing() {
             Sign in
           </Link>
         </nav>
+        {/* The name fades away into the end of the page */}
+        <img
+          src="/logo.svg"
+          alt="MealAI"
+          className="-mb-[3%] aspect-[4.025] w-[min(100%,1080px)] [mask-image:linear-gradient(#000_45%,transparent_96%)]"
+        />
       </footer>
     </section>
   );
