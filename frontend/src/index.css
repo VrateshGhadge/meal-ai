@@ -1,3 +1,5 @@
+/* Tailwind's classes win over the Stageshow kit's own styles (src/stageshow) */
+@layer theme, base, stageshow, components, utilities;
 @import 'tailwindcss';
 
 @theme inline {
