@@ -2,6 +2,8 @@
 
 A meal planning app that generates recipes on demand and helps you organize your daily meals.
 
+**Live site:** https://meal-ai-frontend-eavd.onrender.com
+
 
 
 https://github.com/user-attachments/assets/d95fb015-7798-47d0-815d-9db91750b06c
@@ -12,10 +14,11 @@ https://github.com/user-attachments/assets/d95fb015-7798-47d0-815d-9db91750b06c
 - Generate recipes from a list of ingredients, dietary restrictions, or a general craving
 - Recipes come with a title, ingredients, instructions, and estimated nutrition (calories, protein, carbs, fat)
 - Recipe generation respects constraints in the prompt (e.g. "under 500 calories")
-- Daily dashboard for organizing meals by breakfast, lunch, and dinner
-- Recipe library with filtering by meal type
+- Daily dashboard for organizing meals by breakfast, lunch, and dinner, with the day's total calories, protein, carbs, and fat
+- Undo when you remove a meal
+- Recipe library with search by dish or ingredient, and filtering by meal type
 - JWT-based auth with protected routes
-- AI-generated recipes are flagged separately and can be deleted
+- AI-generated recipes are flagged separately. You can make your own public or private, or delete them
 
 ## Tech Stack
 
@@ -23,6 +26,7 @@ https://github.com/user-attachments/assets/d95fb015-7798-47d0-815d-9db91750b06c
 - React 19
 - React Router
 - Tailwind CSS v4
+- Motion for animations
 - Vite + TypeScript
 
 **Backend**
@@ -131,9 +135,12 @@ meal-ai/
         ├── api/              # API client
         ├── auth/             # Auth context and route guards
         ├── components/       # Shared UI components
+        │   └── landing/      # Landing page sections
+        ├── fonts/            # Instrument Sans, served from our own site
         ├── hooks/
         ├── lib/              # Types and formatting helpers
-        └── pages/            # Today, Create, Library, RecipeDetail, Auth
+        ├── pages/            # Landing, Auth, Today, Library, RecipeDetail, Create
+        └── stageshow/        # Parts for the animated demos on the landing page
 ```
 
 ## API Endpoints
