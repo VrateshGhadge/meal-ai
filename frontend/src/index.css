@@ -165,6 +165,26 @@ textarea:focus-visible {
     background: #dde7f1;
     animation: var(--animate-loading);
   }
+  /* A soft cloud. A gradient, because Safari cuts straight edges into large blurred shapes.
+     --soft is how far the edge fades; the padding gives the fade its room. */
+  .cloud {
+    position: absolute;
+    box-sizing: content-box;
+    margin: calc(var(--soft) * -1.4) calc(var(--soft) * -2.4);
+    padding: calc(var(--soft) * 1.4) calc(var(--soft) * 2.4);
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, currentColor 79%, transparent) 0%,
+      color-mix(in srgb, currentColor 78%, transparent) 12.5%,
+      color-mix(in srgb, currentColor 73%, transparent) 25%,
+      color-mix(in srgb, currentColor 65%, transparent) 37.5%,
+      color-mix(in srgb, currentColor 55%, transparent) 50%,
+      color-mix(in srgb, currentColor 40%, transparent) 62.5%,
+      color-mix(in srgb, currentColor 23%, transparent) 75%,
+      color-mix(in srgb, currentColor 10%, transparent) 87.5%,
+      transparent
+    );
+  }
   /* On hover a line draws in from the left, and leaves to the right */
   .link {
     --line-y: 100%;

@@ -21,9 +21,9 @@ const SKIES: Record<TimeOfDay, { sky: string; cloud: string; hills: [string, str
 };
 
 const CLOUDS = [
-  "left-[3%] top-[22%] h-[11%] w-[32%] blur-[30px]",
-  "right-[-2%] top-[12%] h-[13%] w-[34%] blur-[34px]",
-  "right-[12%] top-[44%] h-[8%] w-[22%] blur-[24px]",
+  "left-[3%] top-[22%] h-[11%] w-[32%] [--soft:30px]",
+  "right-[-2%] top-[12%] h-[13%] w-[34%] [--soft:34px]",
+  "right-[12%] top-[44%] h-[8%] w-[22%] [--soft:24px]",
 ];
 
 // Three rows of hills, back to front.
@@ -44,7 +44,7 @@ export function Sky({ time, shown = true }: Props) {
     <div aria-hidden className={`absolute inset-0 ${FADE}`} style={{ background: sky, opacity: shown ? 1 : 0 }}>
       <div className="absolute inset-0 animate-drift">
         {CLOUDS.map((position) => (
-          <div key={position} className={`absolute rounded-[50%] ${position}`} style={{ background: cloud }} />
+          <div key={position} className={`cloud ${position}`} style={{ color: cloud }} />
         ))}
       </div>
     </div>

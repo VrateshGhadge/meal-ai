@@ -46,10 +46,10 @@ const MEALS = [
 ];
 
 const CLOUDS = [
-  "left-[4%] top-[330px] h-[90px] w-[34%] blur-[34px]",
-  "-left-[6%] top-[410px] h-[70px] w-[30%] blur-[28px]",
-  "-right-[4%] top-[260px] h-[100px] w-[36%] blur-[38px]",
-  "right-[8%] top-[470px] h-[60px] w-[24%] blur-[26px]",
+  "left-[4%] top-[330px] h-[90px] w-[34%] [--soft:34px]",
+  "-left-[6%] top-[410px] h-[70px] w-[30%] [--soft:28px]",
+  "-right-[4%] top-[260px] h-[100px] w-[36%] [--soft:38px]",
+  "right-[8%] top-[470px] h-[60px] w-[24%] [--soft:26px]",
 ];
 
 const FADE = "transition-opacity duration-[1100ms] ease-[ease]";
@@ -113,7 +113,7 @@ export function Hero() {
           style={{ background: m.sky, opacity: i === active ? 1 : 0 }}
         >
           {CLOUDS.map((cloud) => (
-            <div key={cloud} className={`absolute rounded-[50%] ${cloud}`} style={{ background: m.cloud }} />
+            <div key={cloud} className={`cloud ${cloud}`} style={{ color: m.cloud }} />
           ))}
         </div>
       ))}
